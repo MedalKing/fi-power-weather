@@ -13,4 +13,5 @@ def test_heating_curve_recovers_a_known_slope(tmp_path):
     out = analysis.heating_curve(df, tmp_path / "curve.png")
     assert out["days"] == 1096
     assert abs(out["mw_per_degree_colder"] - 150) < 0.5
+    assert out["breakpoint_c"] == 12.0
     assert (tmp_path / "curve.png").exists()

@@ -23,30 +23,61 @@ plt.rcParams.update({"font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor"
                      "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "figure.dpi": 150})
 
 
+SOURCES = "Data: Fingrid (CC BY 4.0), FMI (CC BY 4.0)"
+YEAR_COLORS = {2023: "#8ab4f8", 2024: BLUE, 2025: "#0a3069"}
+
+
+BREAKPOINTS_C = np.arange(5, 20.01, 0.25)
+
+
+def _hinge_fit(t, y, breakpoints=BREAKPOINTS_C):
+    """Least-squares fit of y = a + b * max(k - t, 0), with the breakpoint k chosen from a grid."""
+    best = None
+    for k in breakpoints:
+        X = np.c_[np.ones_like(t), np.clip(k - t, 0, None)]
+        coef = np.linalg.lstsq(X, y, rcond=None)[0]
+        sse = float(((X @ coef - y) ** 2).sum())
+        if best is None or sse < best[0]:
+            best = (sse, float(k), coef)
+    return best[1], best[2][0], best[2][1]
+
+
 def heating_curve(df, out):
+    """Daily consumption against temperature, 2023-2025: flat above a breakpoint, linear below it."""
     d = data.daily_local(df)
     d = d[(d.index.year >= 2023) & (d.index.year <= 2025)].dropna(subset=["consumption_mw", "temp_south_c"])
-    cold = d[d.temp_south_c < 12]
-    slope, icpt = np.polyfit(cold.temp_south_c, cold.consumption_mw, 1)
+    t, y = d.temp_south_c.to_numpy(), d.consumption_mw.to_numpy()
+    k, base, slope = _hinge_fit(t, y)
+    # Same breakpoint, separate level per year: how much the whole curve moved.
+    years = d.index.year.to_numpy()
+    X = np.c_[np.clip(k - t, 0, None), *[(years == yr) for yr in YEAR_COLORS]]
+    levels = np.linalg.lstsq(X, y, rcond=None)[0][1:]
     fig, ax = plt.subplots(figsize=(7, 4.2))
-    ax.scatter(d.temp_south_c, d.consumption_mw / 1000, s=6, alpha=0.35, color=BLUE, linewidths=0)
-    xs = np.linspace(cold.temp_south_c.min(), 12, 50)
-    ax.plot(xs, (slope * xs + icpt) / 1000, color=ORANGE, lw=2, label=f"fit below 12 °C: {abs(slope):.0f} MW per °C colder")
+    for yr, color in YEAR_COLORS.items():
+        m = years == yr
+        ax.scatter(t[m], y[m] / 1000, s=6, alpha=0.5, color=color, linewidths=0, label=str(yr))
+    xs = np.linspace(t.min(), t.max(), 100)
+    ax.plot(xs, (base + slope * np.clip(k - xs, 0, None)) / 1000, color=ORANGE, lw=2,
+            label=f"fit: {slope:.0f} MW per °C colder below {k:.1f} °C")
     ax.set_xlabel("Daily mean temperature, southern and central Finland (°C)")
     ax.set_ylabel("Daily mean consumption (GW)")
     ax.set_title("Colder days use more electricity (2023–2025, one dot per day)", loc="left", color=INK)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, markerscale=2)
+    fig.text(0.01, 0.01, SOURCES, color=MUTED, fontsize=7)
     fig.tight_layout(); fig.savefig(out); plt.close(fig)
-    mean = cold.consumption_mw.mean()
-    return {"days": int(len(d)), "days_below_12c": int(len(cold)), "mw_per_degree_colder": round(-slope, 1),
-            "pct_of_mean_per_degree": round(-slope / mean * 100, 2)}
+    below = y[t < k]
+    return {"days": int(len(d)), "breakpoint_c": k, "days_below_breakpoint": int(len(below)),
+            "mw_per_degree_colder": round(float(slope), 1),
+            "pct_of_mean_per_degree": round(float(slope / below.mean() * 100), 2),
+            "level_above_breakpoint_mw_by_year": {yr: round(float(v), 0) for yr, v in zip(YEAR_COLORS, levels, strict=True)}}
 
 
 def price_grid(df, out):
     h = df[df.index >= "2024-01-01"].dropna(subset=["price_eur_mwh", "wind_mw", "temp_south_c"])
     q = h.wind_mw.quantile([0.25, 0.5, 0.75]).round(-1)
     wind_bins = [-np.inf, q[0.25], q[0.5], q[0.75], np.inf]
-    wind_lab = [f"< {q[0.25]/1000:.1f} GW", f"{q[0.25]/1000:.1f}–{q[0.5]/1000:.1f}", f"{q[0.5]/1000:.1f}–{q[0.75]/1000:.1f}", f"> {q[0.75]/1000:.1f} GW"]
+    wind_lab = [f"< {q[0.25]/1000:.1f} GW", f"{q[0.25]/1000:.1f}–{q[0.5]/1000:.1f} GW", f"{q[0.5]/1000:.1f}–{q[0.75]/1000:.1f} GW",
+                f"> {q[0.75]/1000:.1f} GW"]
     temp_bins, temp_lab = [-np.inf, -10, 0, 10, np.inf], ["below −10 °C", "−10 to 0 °C", "0 to 10 °C", "above 10 °C"]
     h = h.assign(w=pd.cut(h.wind_mw, wind_bins, labels=wind_lab), t=pd.cut(h.temp_south_c, temp_bins, labels=temp_lab))
     med = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc="median", observed=False)
@@ -62,7 +93,8 @@ def price_grid(df, out):
     ax.set_xticks(range(4), wind_lab); ax.set_yticks(range(4), temp_lab); ax.grid(False)
     ax.set_xlabel("Wind power output in Finland (quartiles of hours)")
     ax.set_title("Median day-ahead price, EUR/MWh, by temperature and wind (2024 – Nov 2026)", loc="left", color=INK, fontsize=10)
-    fig.tight_layout(); fig.savefig(out); plt.close(fig)
+    fig.text(0.01, 0.01, SOURCES + "; prices: Nord Pool via sahkotin.fi", color=MUTED, fontsize=7)
+    fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(out); plt.close(fig)
     return {"hours": int(len(h)), "median_eur_mwh": med.round(1).to_dict(orient="index"),
             "negative_price_pct": neg.round(1).to_dict(orient="index")}
 
@@ -73,14 +105,16 @@ def yearly(df, out):
                                       negative_pct=("price_eur_mwh", lambda s: (s < 0).mean() * 100),
                                       consumption_gw=("consumption_mw", "mean"))
     y["wind_gw"] /= 1000; y["consumption_gw"] /= 1000
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(9, 3.4))
+    fig, (a1, a2, a3) = plt.subplots(1, 3, figsize=(12, 3.6))
     lab = [str(i) if i < 2026 else "2026*" for i in y.index]
     a1.bar(lab, y.wind_gw, color=GREEN); a1.set_title("Mean wind power output (GW)", loc="left", color=INK)
     a2.bar(lab, y.negative_pct, color=ORANGE); a2.set_title("Hours with a negative price (%)", loc="left", color=INK)
-    for a in (a1, a2):
+    a3.bar(lab, y.price, color=MUTED); a3.set_title("Mean day-ahead price (EUR/MWh)", loc="left", color=INK)
+    for a in (a1, a2, a3):
         a.tick_params(axis="x", rotation=60)
-    fig.text(0.01, 0.01, "* January–November", color=MUTED, fontsize=8)
-    fig.tight_layout(); fig.savefig(out); plt.close(fig)
+    fig.text(0.01, 0.01, "* January–November.   Data: Fingrid (CC BY 4.0); prices: Nord Pool via sahkotin.fi",
+             color=MUTED, fontsize=7)
+    fig.tight_layout(rect=(0, 0.04, 1, 1)); fig.savefig(out); plt.close(fig)
     return y.round(2).to_dict(orient="index")
 
 
@@ -110,7 +144,7 @@ def forecast_week(df, preds, out):
     ax.set_title(f"Day-ahead forecasts in the week around the highest-consumption day of 2026 ({peak:%d.%m.%Y})",
                  loc="left", color=INK, fontsize=10)
     ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=8.5)
-    fig.text(0.01, 0.01, "Data: Fingrid (CC BY 4.0), FMI (CC BY 4.0)", color=MUTED, fontsize=7)
+    fig.text(0.01, 0.01, SOURCES, color=MUTED, fontsize=7)
     fig.tight_layout(); fig.savefig(out); plt.close(fig)
     rec = p["actual"].idxmax()
     tl = df.index.tz_convert(forecast.TZ)

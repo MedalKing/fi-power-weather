@@ -17,8 +17,8 @@ Every figure and number below comes from one script, `python -m fi_power_weather
 
 ![Daily consumption against daily mean temperature, 2023–2025](docs/images/heating-curve.png)
 
-- **The slope:** on days below 12 °C (737 of the 1,096 days in 2023–2025), each degree colder adds **173 MW** of average consumption. That is 1.7 % of the average on those days.
-- **Above about 12 °C** the curve is flat: heating is off.
+- **The slope:** the fit is flat above a breakpoint and a straight line below it, with the breakpoint estimated from the data at **about 14 °C**. Below it (825 of the 1,096 days in 2023–2025), each degree colder adds **171 MW** of average consumption, 1.7 % of the average on those days.
+- **The whole curve moved up:** with the same breakpoint and slope, the flat part sits at 7.42 GW in 2023, 7.76 GW in 2024 and 8.24 GW in 2025. Consumption at a given temperature grew by about 0.8 GW in two years.
 - **Temperature measure:** the mean of the stations south of 64° N, where most people and most electricity use are.
 
 ### 2. Price depends on temperature and wind together
@@ -137,9 +137,12 @@ The consumption, wind and temperature series are committed under `data/derived/`
 
 - **Fingrid**, datasets 124 (electricity consumption in Finland), 75 (wind power generation), 165 (electricity consumption forecast, updated once a day) and 246 (wind power generation forecast, updated once a day): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Hourly means of them are in `data/derived/`.
 - **Finnish Meteorological Institute** station observations: [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence). They are processed in [fmi-weather-lakehouse](https://github.com/MedalKing/fmi-weather-lakehouse), and hourly means by region are in `data/derived/`.
-- **Day-ahead prices** for the Finnish bidding zone (EUR/MWh, VAT 0): Nord Pool owns this data. It is fetched from the [sahkotin.fi](https://sahkotin.fi) API, which republishes it. It is not stored in this repository.
+- **Day-ahead prices** for the Finnish bidding zone (EUR/MWh, VAT 0): Nord Pool owns this data. It is fetched from the [sahkotin.fi](https://sahkotin.fi) API, which republishes it. The hourly prices are not stored in this repository; only statistics derived from them (yearly means, medians, shares of negative hours and the error splits) are in `results/` and the figures. The [ENTSO-E Transparency Platform](https://transparency.entsoe.eu) is an alternative source with a free API key, published terms and 15-minute prices.
 
-Code: [MIT](LICENSE).
+**What each licence covers:**
+- **Code** (`src/`, `tests/`): [MIT](LICENSE).
+- **Data** in `data/derived/`: CC BY 4.0 from Fingrid and FMI, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
+- **Figures and results** (`docs/images/`, `results/`): derived from the data above. They are CC BY 4.0 with the same attribution, and each figure carries a source line.
 
 ## How this was built
 
