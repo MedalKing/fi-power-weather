@@ -12,19 +12,23 @@
     "fingrid_quality": {
       "consumption_mw": {
         "hours": 95521,
-        "partial_hours": 372,
+        "partial_hours": 373,
+        "excess_hours": 1,
+        "shifted_hours": 212,
         "partial_hours_by_n_values": {
           "2": 12,
-          "3": 360
+          "3": 361
         }
       },
       "wind_mw": {
         "hours": 95497,
-        "partial_hours": 346,
+        "partial_hours": 365,
+        "excess_hours": 1,
+        "shifted_hours": 211,
         "partial_hours_by_n_values": {
           "1": 1,
-          "2": 8,
-          "3": 337
+          "2": 10,
+          "3": 354
         }
       }
     }
@@ -182,7 +186,7 @@
       "period": "2025",
       "model": "same hour last week",
       "temperature": "-",
-      "mae_mw": 556.04,
+      "mae_mw": 556.03,
       "mape_pct": 5.64,
       "bias_mw": -22.71,
       "n_hours": 8760
@@ -193,16 +197,16 @@
       "temperature": "actual",
       "mae_mw": 366.62,
       "mape_pct": 3.76,
-      "bias_mw": -130.38,
+      "bias_mw": -130.39,
       "n_hours": 8760
     },
     {
       "period": "2025",
       "model": "gradient boosting",
       "temperature": "actual",
-      "mae_mw": 349.03,
-      "mape_pct": 3.55,
-      "bias_mw": -142.68,
+      "mae_mw": 348.19,
+      "mape_pct": 3.54,
+      "bias_mw": -140.93,
       "n_hours": 8760
     },
     {
@@ -220,16 +224,16 @@
       "temperature": "actual",
       "mae_mw": 447.31,
       "mape_pct": 4.45,
-      "bias_mw": -176.27,
+      "bias_mw": -176.26,
       "n_hours": 8016
     },
     {
       "period": "2026 Jan-Nov",
       "model": "gradient boosting",
       "temperature": "actual",
-      "mae_mw": 424.08,
-      "mape_pct": 4.13,
-      "bias_mw": -220.49,
+      "mae_mw": 426.4,
+      "mape_pct": 4.15,
+      "bias_mw": -221.17,
       "n_hours": 8016
     },
     {
@@ -238,34 +242,34 @@
       "temperature": "naive",
       "mae_mw": 404.4,
       "mape_pct": 4.13,
-      "bias_mw": -78.15,
+      "bias_mw": -78.13,
       "n_hours": 8760
     },
     {
       "period": "2025",
       "model": "gradient boosting",
       "temperature": "naive",
-      "mae_mw": 397.74,
-      "mape_pct": 4.03,
-      "bias_mw": -41.78,
+      "mae_mw": 399.36,
+      "mape_pct": 4.04,
+      "bias_mw": -43.89,
       "n_hours": 8760
     },
     {
       "period": "2026 Jan-Nov",
       "model": "linear",
       "temperature": "naive",
-      "mae_mw": 471.82,
+      "mae_mw": 471.81,
       "mape_pct": 4.6,
-      "bias_mw": -155.12,
+      "bias_mw": -155.08,
       "n_hours": 8016
     },
     {
       "period": "2026 Jan-Nov",
       "model": "gradient boosting",
       "temperature": "naive",
-      "mae_mw": 470.77,
-      "mape_pct": 4.48,
-      "bias_mw": -210.67,
+      "mae_mw": 472.16,
+      "mape_pct": 4.49,
+      "bias_mw": -212.57,
       "n_hours": 8016
     }
   ],
@@ -275,38 +279,38 @@
   "forecast_bias_gbm_actual_temp": {
     "2025": {
       "by_month": {
-        "1": -48.0,
-        "2": -198.0,
-        "3": -98.0,
-        "4": -249.0,
-        "5": -171.0,
-        "6": -136.0,
+        "1": -65.0,
+        "2": -195.0,
+        "3": -95.0,
+        "4": -239.0,
+        "5": -174.0,
+        "6": -124.0,
         "7": -29.0,
-        "8": -20.0,
-        "9": -18.0,
-        "10": -105.0,
+        "8": -23.0,
+        "9": -19.0,
+        "10": -102.0,
         "11": -287.0,
-        "12": -361.0
+        "12": -349.0
       },
-      "night_00_06": -191.0,
-      "day_08_20": -131.0
+      "night_00_06": -192.0,
+      "day_08_20": -128.0
     },
     "2026 Jan-Nov": {
       "by_month": {
-        "1": -362.0,
-        "2": -279.0,
-        "3": -491.0,
-        "4": -181.0,
-        "5": -151.0,
-        "6": -123.0,
-        "7": -137.0,
-        "8": -92.0,
-        "9": -2.0,
+        "1": -376.0,
+        "2": -285.0,
+        "3": -483.0,
+        "4": -190.0,
+        "5": -152.0,
+        "6": -113.0,
+        "7": -131.0,
+        "8": -84.0,
+        "9": -8.0,
         "10": -180.0,
-        "11": -429.0
+        "11": -432.0
       },
-      "night_00_06": -246.0,
-      "day_08_20": -216.0
+      "night_00_06": -249.0,
+      "day_08_20": -217.0
     }
   }
 }
