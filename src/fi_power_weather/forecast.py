@@ -9,8 +9,15 @@ stand-ins:
 - ``actual``: the observed temperature of the target hour. A perfect forecast,
   so this is an upper bound on what a real weather forecast gives.
 - ``naive``: the temperature 48 h earlier, a forecast anyone has at noon D-1.
+- ``none``: no temperature input at all.
 
-Real weather forecasts land between the two, closer to ``actual`` for the next day.
+Real weather forecasts land between ``naive`` and ``actual``, closer to ``actual``
+for the next day.
+
+Wind can be added as Fingrid's own day-ahead wind power forecast (dataset 246),
+which is published at 12:00 Finnish time on D-1, so it is a real input. The model
+is then compared with Fingrid's day-ahead consumption forecast (dataset 165),
+published at the same time and made with real weather forecasts.
 
 Models are retrained at the start of every test month on everything known when
 the first forecast of that month is made (see ``train_cutoff``).
@@ -40,6 +47,16 @@ def check_hourly_index(index):
         raise ValueError("index must be continuous hourly (no gaps, duplicates or other steps); reindex first")
 
 
+TEMP_COLS = ["temp", "hdd", "temp_24h_lag48"]
+VARIANTS = {  # name: (temperature stand-in, Fingrid's wind forecast as an input)
+    "no temperature": ("none", False),
+    "naive temperature": ("naive", False),
+    "observed temperature": ("actual", False),
+    "naive temperature + wind forecast": ("naive", True),
+    "observed temperature + wind forecast": ("actual", True),
+}
+
+
 def features(df, temp="actual"):
     """Features for each UTC hour, using only data known at noon the day before.
 
@@ -49,6 +66,8 @@ def features(df, temp="actual"):
     c = df["consumption_mw"]
     local = df.index.tz_convert(TZ)
     fi_holidays = holidays.Finland(years=range(local.year.min() - 1, local.year.max() + 2))
+    if temp not in ("actual", "naive", "none"):
+        raise ValueError(f"unknown temperature stand-in {temp!r}")
     t = df["temp_south_c"] if temp == "actual" else df["temp_south_c"].shift(48)
     out = pd.DataFrame(index=df.index)
     out["lag168"] = c.shift(168)
@@ -62,6 +81,11 @@ def features(df, temp="actual"):
     out["holiday"] = np.array([d in fi_holidays for d in local.date]).astype(int)
     doy = local.day_of_year
     out["doy_sin"], out["doy_cos"] = np.sin(2 * np.pi * doy / 365.25), np.cos(2 * np.pi * doy / 365.25)
+    if temp == "none":
+        out = out.drop(columns=TEMP_COLS)
+    # Published at 12:00 on D-1 for all of D, so known when the forecast is made.
+    out["wind_fc"] = df["wind_forecast_mw"] if "wind_forecast_mw" in df else np.nan
+    out["fingrid_fc"] = df["consumption_forecast_mw"] if "consumption_forecast_mw" in df else np.nan
     out["target"] = c
     return out
 
@@ -70,22 +94,30 @@ NUM = ["lag168", "lag48", "cons_24h_lag48", "temp", "hdd", "temp_24h_lag48", "do
 CAT = ["hour", "weekday"]
 
 
-def models():
+def numeric(temp="actual", wind=False):
+    """Numeric model inputs for a temperature stand-in, with or without the wind forecast."""
+    return [c for c in NUM if temp != "none" or c not in TEMP_COLS] + (["wind_fc"] if wind else [])
+
+
+def models(num=None):
+    num = NUM if num is None else num
     linear = make_pipeline(
-        ColumnTransformer([("num", StandardScaler(), NUM), ("cat", OneHotEncoder(handle_unknown="ignore"), CAT)]),
+        ColumnTransformer([("num", StandardScaler(), num), ("cat", OneHotEncoder(handle_unknown="ignore"), CAT)]),
         Ridge(alpha=1.0))
-    gbm = HistGradientBoostingRegressor(max_iter=400, learning_rate=0.05, categorical_features=[len(NUM), len(NUM) + 1],
+    gbm = HistGradientBoostingRegressor(max_iter=400, learning_rate=0.05, categorical_features=[len(num), len(num) + 1],
                                         random_state=0)
     return {"linear": linear, "gradient boosting": gbm}
 
 
-def _period(X, start, end):
-    """Rows from local day start through local day end (inclusive), without missing values."""
+def _period(X, start, end, cols=None):
+    """Rows from local day start through local day end (inclusive) with no missing value in cols
+    (default: the base model's inputs and the target)."""
     ts = X.index.tz_convert(TZ)
     # The next local midnight, not start + 24 h, which is off by an hour on daylight-saving days.
     after = (pd.Timestamp(end) + pd.Timedelta(days=1)).tz_localize(TZ)
     m = (ts >= pd.Timestamp(start, tz=TZ)) & (ts < after)
-    return X[m].dropna()
+    cols = [c for c in NUM + CAT + ["target"] if c in X] if cols is None else cols
+    return X[m].dropna(subset=cols)
 
 
 def train_cutoff(first_day):
@@ -97,9 +129,13 @@ def train_cutoff(first_day):
 
 
 def metrics(y, yhat):
+    """MAE, RMSE, MAPE and bias over all hours, and the mean absolute error at each local
+    day's peak hour (the hour with the highest actual consumption)."""
     err = yhat - y
-    return {"mae_mw": float(np.abs(err).mean()), "mape_pct": float((np.abs(err) / y).mean() * 100),
-            "bias_mw": float(err.mean()), "n_hours": int(len(y))}
+    peak = y.reset_index(drop=True).groupby(y.index.tz_convert(TZ).date).idxmax()  # positions
+    return {"mae_mw": float(np.abs(err).mean()), "rmse_mw": float(np.sqrt((err ** 2).mean())),
+            "mape_pct": float((np.abs(err) / y).mean() * 100), "bias_mw": float(err.mean()),
+            "peak_hour_mae_mw": float(np.abs(err.iloc[peak.to_numpy()]).mean()), "n_hours": int(len(y))}
 
 
 def _chunks(test, monthly):
@@ -108,36 +144,50 @@ def _chunks(test, monthly):
     return [g for _, g in test.groupby(test.index.tz_convert(TZ).strftime("%Y-%m"))]
 
 
-def _fit_predict(X, train_end, test, monthly):
+def _fit_predict(X, train_end, test, monthly, num=None):
     """Fit on TRAIN[0]..train_end and predict test; with monthly=True, refit at each month
     start on everything known at noon on the day before the month's first day."""
-    out = {name: [] for name in models()}
+    num = NUM if num is None else num
+    cols = num + CAT
+    out = {name: [] for name in models(num)}
     for chunk in _chunks(test, monthly):
         first_day = chunk.index.tz_convert(TZ)[0].strftime("%Y-%m-%d")
         end = train_cutoff(first_day) if monthly else min(train_end, train_cutoff(first_day))
-        train = _period(X, TRAIN[0], end)
-        for name, m in models().items():
-            m.fit(train[NUM + CAT], train["target"])
-            out[name].append(pd.Series(m.predict(chunk[NUM + CAT]), index=chunk.index))
+        train = _period(X, TRAIN[0], end, cols + ["target"])
+        for name, m in models(num).items():
+            m.fit(train[cols], train["target"])
+            out[name].append(pd.Series(m.predict(chunk[cols]), index=chunk.index))
     return {name: pd.concat(v) for name, v in out.items()}
 
 
-def evaluate(df, monthly=True):
-    """Scores per model, temperature stand-in and test period, plus test-set predictions.
+BASELINES = {"same hour last week": "lag168", "same hour two days earlier": "lag48", "Fingrid's forecast": "fingrid_fc"}
 
+
+def evaluate(df, monthly=True, variants=None):
+    """Scores per model, input variant and test period, plus test-set predictions.
+
+    Every model and baseline is scored on the same hours: those where all inputs of
+    every variant, and Fingrid's forecast if df has it, are known.
     monthly=False trains once on 2017-2024; monthly=True refits at the start of every
     test month, the way a model in use would be kept up to date."""
+    variants = VARIANTS if variants is None else variants
+    X = {name: features(df, temp) for name, (temp, _) in variants.items()}
+    nums = {name: numeric(temp, wind) for name, (temp, wind) in variants.items()}
+    baselines = {k: v for k, v in BASELINES.items() if k != "Fingrid's forecast" or "consumption_forecast_mw" in df}
     rows, preds = [], {}
-    for temp in ("actual", "naive"):
-        X = features(df, temp)
-        for period, (s, e) in TESTS.items():
-            test = _period(X, s, e)
-            p = {"same hour last week": test["lag168"], **_fit_predict(X, TRAIN[1], test, monthly)}
-            for name, yhat in p.items():
-                if temp == "naive" and name == "same hour last week":
-                    continue  # does not use temperature
-                rows.append({"period": period, "model": name,
-                             "temperature": "-" if name == "same hour last week" else temp,
-                             **metrics(test["target"], yhat)})
-            preds[(temp, period)] = pd.DataFrame({"actual": test["target"], **p})
+    for period, (s, e) in TESTS.items():
+        ok = None
+        for name, x in X.items():
+            m = _period(x, s, e, nums[name] + CAT + ["target"] + list(baselines.values())).index
+            ok = m if ok is None else ok.intersection(m)
+        y = X[next(iter(X))].loc[ok, "target"]
+        p = {b: X[next(iter(X))].loc[ok, col] for b, col in baselines.items()}
+        for b, yhat in p.items():
+            rows.append({"period": period, "model": b, "inputs": "-", **metrics(y, yhat)})
+        for name, x in X.items():
+            fitted = _fit_predict(x, TRAIN[1], x.loc[ok], monthly, nums[name])
+            for model, yhat in fitted.items():
+                rows.append({"period": period, "model": model, "inputs": name, **metrics(y, yhat)})
+                p[f"{model}, {name}"] = yhat
+        preds[period] = pd.DataFrame({"actual": y, **p})
     return pd.DataFrame(rows), preds

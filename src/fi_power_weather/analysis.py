@@ -3,10 +3,12 @@ import json
 import platform
 from importlib.metadata import version
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -82,34 +84,73 @@ def yearly(df, out):
     return y.round(2).to_dict(orient="index")
 
 
-def forecast_week(preds, out):
-    p = preds[("actual", "2026 Jan-Nov")]
-    local = p.index.tz_convert("Europe/Helsinki")
+GBM_OBS = "gradient boosting, observed temperature"
+GBM_OBS_WIND = "gradient boosting, observed temperature + wind forecast"
+
+
+def forecast_week(df, preds, out):
+    """Forecasts in the week around the highest-consumption day of 2026, and the record hour."""
+    p = preds["2026 Jan-Nov"]
+    local = p.index.tz_convert(forecast.TZ)
     day = pd.Series(p["actual"].values, index=local).resample("D").mean()
     peak = day.idxmax().normalize()
     start = peak - pd.Timedelta(days=3)
     w = p[(local >= start) & (local < start + pd.Timedelta(days=7))]
-    wl = w.index.tz_convert("Europe/Helsinki")
+    wl = w.index.tz_convert(forecast.TZ)
     fig, ax = plt.subplots(figsize=(9, 4.3))
     ax.plot(wl, w["actual"] / 1000, color=INK, lw=2, label="actual")
-    ax.plot(wl, w["same hour last week"] / 1000, color=MUTED, lw=1.2, ls="--", label="same hour last week")
-    ax.plot(wl, w["gradient boosting"] / 1000, color=BLUE, lw=1.5, label="gradient boosting (observed temperature)")
+    ax.plot(wl, w["Fingrid's forecast"] / 1000, color=GREEN, lw=1.2, ls="--", label="Fingrid's day-ahead forecast")
+    ax.plot(wl, w[GBM_OBS] / 1000, color=MUTED, lw=1.2, label="gradient boosting, observed temperature")
+    ax.plot(wl, w[GBM_OBS_WIND] / 1000, color=BLUE, lw=1.5, label="… + Fingrid's wind forecast")
     ax.set_ylabel("Consumption (GW)")
-    ax.set_title(f"Day-ahead forecasts in the week around the highest-consumption day of 2026 ({peak:%d.%m.%Y})", loc="left", color=INK, fontsize=10)
-    ax.legend(frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.22), fontsize=8.5)
-    fig.autofmt_xdate(); fig.tight_layout(); fig.savefig(out); plt.close(fig)
-    return {"peak_day": f"{peak:%Y-%m-%d}"}
+    ax.xaxis.set_major_locator(mdates.DayLocator(tz=ZoneInfo(forecast.TZ)))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d.%m.", tz=ZoneInfo(forecast.TZ)))
+    ax.set_xlabel("Finnish time (midnight ticks)")
+    ax.set_title(f"Day-ahead forecasts in the week around the highest-consumption day of 2026 ({peak:%d.%m.%Y})",
+                 loc="left", color=INK, fontsize=10)
+    ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=8.5)
+    fig.text(0.01, 0.01, "Data: Fingrid (CC BY 4.0), FMI (CC BY 4.0)", color=MUTED, fontsize=7)
+    fig.tight_layout(); fig.savefig(out); plt.close(fig)
+    rec = p["actual"].idxmax()
+    tl = df.index.tz_convert(forecast.TZ)
+    train = df.loc[(tl >= pd.Timestamp(forecast.TRAIN[0], tz=forecast.TZ))
+                   & (tl < pd.Timestamp(forecast.TRAIN[1], tz=forecast.TZ) + pd.Timedelta(days=1)), "consumption_mw"]
+    miss = (w[GBM_OBS] - w["actual"])[(wl >= peak - pd.Timedelta(days=1)) & (wl < peak + pd.Timedelta(days=2))]
+    return {"peak_day": f"{peak:%Y-%m-%d}",
+            "record_hour_local": f"{rec.tz_convert(forecast.TZ):%Y-%m-%d %H:%M}",
+            "record_mw": round(float(p["actual"].max()), 0),
+            "record_hour_temp_south_c": round(float(df.loc[rec, "temp_south_c"]), 1),
+            "coldest_hour_2026_temp_south_c": round(float(df.loc[p.index, "temp_south_c"].min()), 1),
+            "coldest_hour_2017_2024_temp_south_c": round(float(df.loc[train.index, "temp_south_c"].min()), 1),
+            "max_consumption_2017_2024_mw": round(float(train.max()), 0),
+            "max_prediction_2026_mw": {m: round(float(p[m].max()), 0) for m in (GBM_OBS, GBM_OBS_WIND, "Fingrid's forecast")},
+            "gbm_observed_temp_error_peak_day_and_neighbours_mw": {
+                "mean": round(float(miss.mean()), 0), "worst_hour": round(float(miss.min()), 0)}}
 
 
-def bias_profile(preds):
+def bias_profile(df, preds):
+    """Mean error (forecast - actual) of the two gradient-boosting variants, split several ways.
+
+    The wind and price splits use the observed wind and price of the hour, which are not
+    known when the forecast is made: they diagnose the error, they are not inputs."""
     out = {}
     for period in forecast.TESTS:
-        p = preds[("actual", period)]
-        err = p["gradient boosting"] - p["actual"]
-        loc = p.index.tz_convert("Europe/Helsinki")
-        out[period] = {"by_month": err.groupby(loc.month).mean().round(0).to_dict(),
-                       "night_00_06": round(float(err[(loc.hour < 6)].mean()), 0),
-                       "day_08_20": round(float(err[(loc.hour >= 8) & (loc.hour < 20)].mean()), 0)}
+        p = preds[period]
+        loc = p.index.tz_convert(forecast.TZ)
+        wind, price, temp = df.loc[p.index, "wind_mw"], df.loc[p.index, "price_eur_mwh"], df.loc[p.index, "temp_south_c"]
+        wind_q = pd.qcut(wind, 4, labels=["calmest quarter", "2nd", "3rd", "windiest quarter"])
+        price_b = pd.cut(price, [-np.inf, 0, 10, 50, 100, np.inf], labels=["below 0", "0-10", "10-50", "50-100", "above 100"])
+        temp_b = pd.cut(temp, [-np.inf, -10, 0, 10, np.inf], labels=["below -10", "-10 to 0", "0 to 10", "above 10"])
+        out[period] = {}
+        for m in (GBM_OBS, GBM_OBS_WIND):
+            err = p[m] - p["actual"]
+            out[period][m] = {
+                "by_month": err.groupby(loc.month).mean().round(0).to_dict(),
+                "night_00_06": round(float(err[loc.hour < 6].mean()), 0),
+                "day_08_20": round(float(err[(loc.hour >= 8) & (loc.hour < 20)].mean()), 0),
+                "by_observed_wind_quartile": err.groupby(wind_q, observed=False).mean().round(0).to_dict(),
+                "by_observed_price_eur_mwh": err.groupby(price_b, observed=False).mean().round(0).to_dict(),
+                "by_temperature_c": err.groupby(temp_b, observed=False).mean().round(0).to_dict()}
     return out
 
 
@@ -127,8 +168,8 @@ def main():
         "price_by_temperature_and_wind": price_grid(df, IMG / "price-temperature-wind.png"),
         "yearly": yearly(df, IMG / "yearly-wind-negative-prices.png"),
         "forecast_scores": scores.round(2).to_dict(orient="records"),
-        "forecast_week": forecast_week(preds, IMG / "forecast-peak-week.png"),
-        "forecast_bias_gbm_actual_temp": bias_profile(preds),
+        "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
+        "forecast_bias": bias_profile(df, preds),
     }
     (RES / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     scores.round(2).to_csv(RES / "forecast_scores.csv", index=False)

@@ -1,11 +1,27 @@
-period,model,temperature,mae_mw,mape_pct,bias_mw,n_hours
-2025,same hour last week,-,556.03,5.64,-22.71,8760
-2025,linear,actual,366.62,3.76,-130.39,8760
-2025,gradient boosting,actual,348.19,3.54,-140.93,8760
-2026 Jan-Nov,same hour last week,-,681.22,6.59,-9.46,8016
-2026 Jan-Nov,linear,actual,447.31,4.45,-176.26,8016
-2026 Jan-Nov,gradient boosting,actual,426.4,4.15,-221.17,8016
-2025,linear,naive,404.4,4.13,-78.13,8760
-2025,gradient boosting,naive,399.36,4.04,-43.89,8760
-2026 Jan-Nov,linear,naive,471.81,4.6,-155.08,8016
-2026 Jan-Nov,gradient boosting,naive,472.16,4.49,-212.57,8016
+period,model,inputs,mae_mw,rmse_mw,mape_pct,bias_mw,peak_hour_mae_mw,n_hours
+2025,same hour last week,-,556.04,737.31,5.64,-22.71,584.8,8760
+2025,same hour two days earlier,-,521.43,669.69,5.39,-10.07,581.45,8760
+2025,Fingrid's forecast,-,260.96,331.39,2.67,-48.81,332.3,8760
+2025,linear,no temperature,414.88,536.5,4.23,-61.87,476.74,8760
+2025,gradient boosting,no temperature,400.03,529.5,4.05,-46.54,443.01,8760
+2025,linear,naive temperature,404.4,525.79,4.13,-78.15,466.81,8760
+2025,gradient boosting,naive temperature,397.74,523.5,4.03,-41.78,435.66,8760
+2025,linear,observed temperature,366.62,468.12,3.76,-130.38,456.55,8760
+2025,gradient boosting,observed temperature,349.03,447.19,3.55,-142.68,418.37,8760
+2025,linear,naive temperature + wind forecast,408.59,531.39,4.17,-95.55,478.82,8760
+2025,gradient boosting,naive temperature + wind forecast,377.43,495.64,3.82,-33.2,408.65,8760
+2025,linear,observed temperature + wind forecast,330.33,421.75,3.41,-65.59,391.76,8760
+2025,gradient boosting,observed temperature + wind forecast,304.89,385.46,3.12,-87.57,355.62,8760
+2026 Jan-Nov,same hour last week,-,681.22,917.85,6.59,-9.46,709.92,8016
+2026 Jan-Nov,same hour two days earlier,-,571.19,755.2,5.7,6.7,630.39,8016
+2026 Jan-Nov,Fingrid's forecast,-,326.75,427.97,3.25,-51.53,410.47,8016
+2026 Jan-Nov,linear,no temperature,475.22,639.62,4.62,-127.58,563.92,8016
+2026 Jan-Nov,gradient boosting,no temperature,481.93,672.84,4.58,-195.76,570.13,8016
+2026 Jan-Nov,linear,naive temperature,471.82,630.32,4.6,-155.12,580.4,8016
+2026 Jan-Nov,gradient boosting,naive temperature,470.77,649.99,4.48,-210.67,570.76,8016
+2026 Jan-Nov,linear,observed temperature,447.31,569.95,4.45,-176.27,554.62,8016
+2026 Jan-Nov,gradient boosting,observed temperature,424.08,555.58,4.13,-220.49,522.38,8016
+2026 Jan-Nov,linear,naive temperature + wind forecast,456.33,611.52,4.44,-125.94,554.02,8016
+2026 Jan-Nov,gradient boosting,naive temperature + wind forecast,451.36,656.18,4.24,-178.8,531.25,8016
+2026 Jan-Nov,linear,observed temperature + wind forecast,381.13,490.65,3.81,-81.84,459.51,8016
+2026 Jan-Nov,gradient boosting,observed temperature + wind forecast,336.91,446.17,3.3,-133.84,407.89,8016
