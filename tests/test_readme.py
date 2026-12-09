@@ -27,7 +27,7 @@ def test_readme_forecast_table_matches_results():
         pytest.skip("no results")
     scores = pd.read_csv(csv)
     rows = list(_table_rows())
-    assert len(rows) == 16
+    assert len(rows) == 18
     for period, name, (mae, rmse, mape, bias, peak) in rows:
         model, inputs = (name, "-") if name in BASELINES else ("gradient boosting", name)
         r = scores[(scores.period == period) & (scores.model == model) & (scores.inputs == inputs)]
