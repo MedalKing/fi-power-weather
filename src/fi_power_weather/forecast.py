@@ -82,7 +82,9 @@ def models():
 def _period(X, start, end):
     """Rows from local day start through local day end (inclusive), without missing values."""
     ts = X.index.tz_convert(TZ)
-    m = (ts >= pd.Timestamp(start, tz=TZ)) & (ts < pd.Timestamp(end, tz=TZ) + pd.Timedelta(days=1))
+    # The next local midnight, not start + 24 h, which is off by an hour on daylight-saving days.
+    after = (pd.Timestamp(end) + pd.Timedelta(days=1)).tz_localize(TZ)
+    m = (ts >= pd.Timestamp(start, tz=TZ)) & (ts < after)
     return X[m].dropna()
 
 

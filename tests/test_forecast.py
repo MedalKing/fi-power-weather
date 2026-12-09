@@ -68,6 +68,16 @@ def test_features_reject_gaps_and_naive_timestamps():
         forecast.features(df.tz_localize(None))
 
 
+@pytest.mark.parametrize("end, last_local", [
+    ("2025-03-30", "2025-03-30 23:00"),  # clocks go forward: 23-hour day
+    ("2025-10-26", "2025-10-26 23:00"),  # clocks go back: 25-hour day
+])
+def test_period_ends_at_local_midnight_on_daylight_saving_days(end, last_local):
+    X = forecast.features(_frame(hours=24 * 20, start=(pd.Timestamp(end) - pd.Timedelta(days=12)).strftime("%Y-%m-%d")))
+    p = forecast._period(X, "2025-01-01", end)
+    assert p.index.tz_convert(forecast.TZ)[-1].strftime("%Y-%m-%d %H:%M") == last_local
+
+
 def test_train_cutoff():
     assert forecast.train_cutoff("2025-03-01") == "2025-02-27"
     assert forecast.train_cutoff("2025-01-01") == "2024-12-30"

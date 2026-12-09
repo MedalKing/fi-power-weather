@@ -54,7 +54,7 @@ def test_fingrid_quality_counts_partial_hours(tmp_path, short_range):
     _, der = _files(tmp_path, [("2024-01-01T00:00:00Z", 100, 4, 4), ("2024-01-01T01:00:00Z", 100, 2, 4),
                                ("2024-01-01T02:00:00Z", 100, 1, 1), ("2024-01-01T05:00:00Z", 100, 1, 4)])
     q = data.fingrid_quality(der)
-    assert q["consumption_mw"] == {"hours": 3, "partial_hours": 1, "partial_hours_by_n_values": {2: 1}}
+    assert q["consumption_mw"] == {"hours": 3, "partial_hours": 1, "excess_hours": 0, "partial_hours_by_n_values": {2: 1}}
     assert q["wind_mw"]["partial_hours"] == 1
 
 
@@ -97,3 +97,30 @@ def test_fetch_prices_check_hourly():
         fetch_prices.check_hourly(ok + [{"date": "2024-01-01T01:15:00.000Z"}])
     with pytest.raises(ValueError, match="duplicate"):
         fetch_prices.check_hourly(ok + ok[-1:])
+
+
+def test_fingrid_to_hourly_drops_off_grid_hourly_records():
+    # Seen in 2016-2020: an hourly record starting at 16:05 next to the 16:00 one.
+    recs = [_rec("2016-03-16 16:00", 60, 9935), _rec("2016-03-16 16:05", 60, 10008), _rec("2016-03-16 17:00", 60, 10576)]
+    h = fetch_fingrid.to_hourly(recs)
+    assert list(h.values()) == [(9935.0, 1, 1), (10576.0, 1, 1)]
+
+
+def test_fingrid_to_hourly_treats_equal_timestamps_in_other_formats_as_duplicates():
+    a = _rec("2024-06-26 12:00", 15, 100)
+    b = dict(a, startTime=a["startTime"].replace(".000Z", "Z"), value=120)
+    assert list(fetch_fingrid.to_hourly([a, b]).values()) == [(120.0, 1, 4)]
+
+
+def test_fingrid_get_retries_truncated_json(monkeypatch):
+    import io
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        return io.BytesIO(b'{"data":' if len(calls) == 1 else b'{"data": []}')
+
+    monkeypatch.setattr(fetch_fingrid.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(fetch_fingrid.time, "sleep", lambda s: None)
+    assert fetch_fingrid.get("https://example.invalid", "k", tries=3) == {"data": []}
+    assert len(calls) == 2

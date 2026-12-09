@@ -14,7 +14,7 @@ def _read(path, cols):
     df = pd.read_csv(path)
     df["ts_utc"] = pd.to_datetime(df["ts_utc"], utc=True)
     df = df.set_index("ts_utc")
-    off_hour = (df.index.minute != 0) | (df.index.second != 0)
+    off_hour = df.index != df.index.floor("h")
     if off_hour.any():
         raise ValueError(f"{path}: {off_hour.sum()} timestamps are not on the hour; expected hourly data")
     dup = df.index.duplicated()
@@ -38,9 +38,9 @@ def hourly(raw=RAW, derived=DERIVED):
 
 
 def fingrid_quality(derived=DERIVED):
-    """Per Fingrid series in START..END: hours present, and hours with fewer values than a complete hour.
-
-    A partial hour is kept as the mean of the values it has."""
+    """Per Fingrid series in START..END: hours present, hours with fewer values than a
+    complete hour (partial, kept as the mean of what they have), and hours with more
+    (excess, which should not happen after fetch_fingrid.to_hourly)."""
     out = {}
     lo, hi = pd.Timestamp(START, tz="UTC"), pd.Timestamp(END, tz="UTC")
     for col, name in FINGRID.items():
@@ -49,6 +49,7 @@ def fingrid_quality(derived=DERIVED):
         d = d[(d.ts_utc >= lo) & (d.ts_utc <= hi)]
         partial = d[d.n_values < d.n_expected]
         out[col] = {"hours": int(len(d)), "partial_hours": int(len(partial)),
+                    "excess_hours": int((d.n_values > d.n_expected).sum()),
                     "partial_hours_by_n_values": {int(k): int(v) for k, v in partial.n_values.value_counts().sort_index().items()}}
     return out
 

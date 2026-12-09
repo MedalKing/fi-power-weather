@@ -10,6 +10,7 @@ import json
 import sys
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 
 URL = "https://sahkotin.fi/prices?start={start}&end={end}"
 
@@ -20,7 +21,7 @@ def check_hourly(rows):
     If the API ever switched to 15-minute rows, data.hourly would otherwise keep only
     the :00 price of each hour without notice."""
     ts = [datetime.fromisoformat(r["date"].replace("Z", "+00:00")) for r in rows]
-    if any(t.minute or t.second for t in ts):
+    if any(t.minute or t.second or t.microsecond for t in ts):
         raise ValueError("prices are not hourly: some timestamps are not on the hour")
     if len(set(ts)) != len(ts):
         raise ValueError("prices contain duplicate hours")
@@ -41,6 +42,7 @@ def main(out="data/raw/fi_dayahead_prices.csv", first_year=2016, last="2026-12-0
         rows += prices
         print(y, len(prices), file=sys.stderr)
     check_hourly(rows)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["ts_utc", "price_eur_mwh"])

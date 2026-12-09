@@ -14,8 +14,8 @@ Fingrid publishes hourly, 5-minute or 15-minute values depending on the dataset
 and the period. All are averaged to hourly means (UTC, labelled by the hour's
 start). Each hour keeps ``n_values``, the number of distinct values it had, and
 ``n_expected``, the number a complete hour has at that resolution, so partial
-hours can be found. Duplicate records (the API sometimes returns the same
-interval twice) are counted once.
+hours can be found. Duplicate and off-grid records are
+dropped (see ``to_hourly``).
 
 Usage: python -m fi_power_weather.fetch_fingrid [dataset ...]   (default: all)
 """
@@ -37,16 +37,22 @@ API = "https://data.fingrid.fi/api/datasets/{id}/data"
 
 
 def get(url, key, tries=8):
+    """GET a JSON page, retrying rate limits, server errors, dropped connections and truncated bodies."""
     for i in range(tries):
+        wait = 3 * (i + 1)
         try:
             req = urllib.request.Request(url, headers={"x-api-key": key, "User-Agent": "fi-power-weather"})
-            return json.load(urllib.request.urlopen(req, timeout=120))
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.load(resp)
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 504):
-                time.sleep(3 * (i + 1)); continue
-            raise
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
-            time.sleep(3 * (i + 1))  # dropped connection or truncated response
+            if e.code not in (429, 500, 502, 503, 504):
+                raise
+            retry_after = e.headers.get("Retry-After") if e.headers else None
+            if retry_after and retry_after.isdigit():
+                wait = max(wait, int(retry_after))
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, json.JSONDecodeError):
+            pass  # dropped connection, or a response cut off inside the JSON body
+        time.sleep(wait)
     raise RuntimeError(f"giving up on {url}")
 
 
@@ -57,21 +63,29 @@ def _ts(s):
 def to_hourly(records):
     """Hourly means of Fingrid records: {hour: (mean, n_values, n_expected)}.
 
-    Records with the same startTime are duplicates; only the last one is kept.
+    Two kinds of extra records are dropped:
+    - duplicates: records with the same start time (compared as timestamps), of
+      which the last one is kept;
+    - off-grid records: records whose start is not a whole multiple of their own
+      length, such as the hourly records starting at hh:05 that the API returns
+      next to the hh:00 ones for some hours of 2016-2020.
+
     n_expected is 3600 s divided by the record length (1 for hourly data, 4 for
     15-minute data, 12 for 5-minute data)."""
     unique = {}
     for r in records:
-        unique[r["startTime"]] = r
-    sums, counts, expected = defaultdict(float), defaultdict(int), {}
-    for r in unique.values():
         if r.get("value") is None:
             continue
-        t = _ts(r["startTime"])
-        h = t.replace(minute=0, second=0, microsecond=0)
-        seconds = (_ts(r["endTime"]) - t).total_seconds() if r.get("endTime") else 3600
-        sums[h] += r["value"]; counts[h] += 1
-        expected[h] = max(expected.get(h, 1), max(1, round(3600 / seconds)) if seconds > 0 else 1)
+        start = _ts(r["startTime"])
+        seconds = (_ts(r["endTime"]) - start).total_seconds() if r.get("endTime") else 3600
+        if seconds <= 0 or start.timestamp() % seconds:
+            continue  # off-grid
+        unique[start] = (r["value"], seconds)
+    sums, counts, expected = defaultdict(float), defaultdict(int), {}
+    for start, (value, seconds) in unique.items():
+        h = start.replace(minute=0, second=0, microsecond=0)
+        sums[h] += value; counts[h] += 1
+        expected[h] = max(expected.get(h, 1), max(1, round(3600 / seconds)))
     return {h: (sums[h] / counts[h], counts[h], expected[h]) for h in sums}
 
 

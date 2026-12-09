@@ -80,7 +80,8 @@ Both matter at once: in every temperature band the median price falls steadily a
 
 - **Time:** every series is joined on UTC hours.
   - **Calendar features:** daily figures and features use the Finnish calendar (Europe/Helsinki), so daylight saving is handled.
-  - **15-minute data:** Fingrid publishes it from 13 June 2023 on. It is averaged to hourly means. Records the API returns twice are counted once, and each hour keeps how many values it had and how many a complete hour has. About 370 consumption hours and 350 wind hours are partial (mostly 3 of 4 quarters) and are kept as the mean of what they have; `results.json` lists the counts.
+  - **15-minute data:** Fingrid publishes it from 13 June 2023 on. It is averaged to hourly means. Two kinds of extra records are dropped: duplicates, and hourly records starting five minutes past the hour, which the API returns next to the regular ones for about 500 hours of 2016–2020. Each hour keeps how many values it had and how many a complete hour has. About 370 consumption hours and 350 wind hours are partial (mostly 3 of 4 quarters) and are kept as the mean of what they have; `results.json` lists the counts.
+- **Revised data:** the series were downloaded in December 2026, so they are Fingrid's final values, which may differ slightly from what was published by noon on D−1.
 - **Gaps stay gaps:** 167 hours of consumption and 191 hours of wind are missing, and nothing is filled in.
   - **Two-day inputs:** the forecast's 24-hour averages ending 48 hours before the target hour need at least 20 of their 24 hours.
   - **Forecast:** a test hour is skipped if any of its inputs is missing.
@@ -89,7 +90,7 @@ Both matter at once: in every temperature band the median price falls steadily a
 ## Run it
 
 ```bash
-py -3.12 -m venv .venv && .venv/Scripts/activate      # or python3 -m venv .venv && . .venv/bin/activate
+py -3.12 -m venv .venv && . .venv/Scripts/activate    # Git Bash; Linux/macOS: python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock && pip install --no-deps -e .   # the exact versions results/ was made with
 pytest && ruff check src tests
 python -m fi_power_weather.fetch_prices                # day-ahead prices -> data/raw/ (not committed, see below)
