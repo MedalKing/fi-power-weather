@@ -125,16 +125,38 @@ def test_no_temperature_variant_has_no_weather_inputs():
     df = _frame(hours=24 * 10).assign(wind_forecast_mw=1000.0)
     f = forecast.features(df, "none")
     assert not set(forecast.TEMP_COLS) & set(f.columns)
-    assert forecast.numeric("none", wind=True) == ["lag168", "lag48", "cons_24h_lag48", "doy_sin", "doy_cos", "holiday", "wind_fc"]
+    assert forecast.numeric("none", wind="forecast") == ["lag168", "lag48", "cons_24h_lag48", "doy_sin", "doy_cos", "holiday", "wind_fc"]
     assert (f["wind_fc"] == 1000.0).all()
 
 
 def test_evaluate_scores_every_variant_and_baseline_on_the_same_hours(monkeypatch):
-    df = _frame(hours=24 * 80, start="2024-11-01").assign(wind_forecast_mw=1000.0, consumption_forecast_mw=9000.0)
+    df = _frame(hours=24 * 80, start="2024-11-01").assign(wind_forecast_mw=1000.0, consumption_forecast_mw=9000.0, wind_mw=900.0)
+    jan = pd.date_range("2025-01-03", periods=3, freq="D", tz="UTC") + pd.Timedelta(hours=10)  # three test hours
+    df.loc[jan[0], "wind_forecast_mw"] = np.nan  # input of one variant only
+    df.loc[jan[1], "consumption_forecast_mw"] = np.nan  # benchmark only
+    df.loc[jan[2], "temp_south_c"] = np.nan  # observed temperature at jan[2], naive temperature 48 h later
     monkeypatch.setattr(forecast, "TRAIN", ("2024-11-01", "2024-12-31"))
     monkeypatch.setattr(forecast, "TESTS", {"jan": ("2025-01-01", "2025-01-15")})
-    variants = {"no temperature": ("none", False), "observed temperature + wind forecast": ("actual", True)}
+    variants = {"no temperature": ("none", None), "naive temperature": ("naive", None),
+                "observed temperature + wind forecast": ("actual", "forecast")}
     scores, preds = forecast.evaluate(df, monthly=False, variants=variants)
     assert set(scores.model) == {"same hour last week", "same hour two days earlier", "Fingrid's forecast", "linear", "gradient boosting"}
-    assert scores.n_hours.nunique() == 1 and scores.n_hours.iloc[0] == 15 * 24
+    dropped = jan.append(pd.DatetimeIndex([jan[2] + pd.Timedelta(hours=48)]))
+    assert set(scores.n_hours) == {15 * 24 - 4}
+    assert not preds["jan"].index.isin(dropped).any()
     assert preds["jan"].notna().all().all()
+
+
+def test_evaluate_skips_variants_whose_inputs_are_absent(monkeypatch):
+    df = _frame(hours=24 * 80, start="2024-11-01")  # no wind or Fingrid forecast columns
+    monkeypatch.setattr(forecast, "TRAIN", ("2024-11-01", "2024-12-31"))
+    monkeypatch.setattr(forecast, "TESTS", {"jan": ("2025-01-01", "2025-01-15")})
+    scores, _ = forecast.evaluate(df, monthly=False)
+    assert set(scores.inputs) == {"-", "no temperature", "naive temperature", "observed temperature"}
+    assert "Fingrid's forecast" not in set(scores.model)
+
+
+def test_metrics_do_not_depend_on_row_order():
+    idx = pd.date_range("2024-01-01 20:00", periods=4, freq="h", tz="UTC")
+    y, yhat = pd.Series([200.0, 100.0, 150.0, 100.0], index=idx), pd.Series([205.0, 150.0, 150.0, 70.0], index=idx)
+    assert forecast.metrics(y, yhat) == forecast.metrics(y.iloc[::-1], yhat)

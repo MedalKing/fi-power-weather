@@ -14,10 +14,14 @@ stand-ins:
 Real weather forecasts land between ``naive`` and ``actual``, closer to ``actual``
 for the next day.
 
-Wind can be added as Fingrid's own day-ahead wind power forecast (dataset 246),
-which is published at 12:00 Finnish time on D-1, so it is a real input. The model
-is then compared with Fingrid's day-ahead consumption forecast (dataset 165),
-published at the same time and made with real weather forecasts.
+Wind can be added as Fingrid's own day-ahead wind power forecast (dataset 246).
+Fingrid says it is made at 12:00 EET on D-1: 12:00 Finnish time in winter and,
+if EET is meant literally, 13:00 in summer, the moment the auction closes. Either
+way it exists before the auction, so it is a usable input for a forecast made at
+gate closure, though in summer not for one made at 12:00. ``observed wind`` (the
+measured output of the hour) is the perfect-wind upper bound. The model is
+compared with Fingrid's day-ahead consumption forecast (dataset 165), published
+on the same schedule and made with real weather forecasts.
 
 Models are retrained at the start of every test month on everything known when
 the first forecast of that month is made (see ``train_cutoff``).
@@ -48,12 +52,14 @@ def check_hourly_index(index):
 
 
 TEMP_COLS = ["temp", "hdd", "temp_24h_lag48"]
-VARIANTS = {  # name: (temperature stand-in, Fingrid's wind forecast as an input)
-    "no temperature": ("none", False),
-    "naive temperature": ("naive", False),
-    "observed temperature": ("actual", False),
-    "naive temperature + wind forecast": ("naive", True),
-    "observed temperature + wind forecast": ("actual", True),
+WIND_COLS = {"forecast": ("wind_fc", "wind_forecast_mw"), "observed": ("wind_obs", "wind_mw")}
+VARIANTS = {  # name: (temperature stand-in, wind input: None, "forecast" or "observed")
+    "no temperature": ("none", None),
+    "naive temperature": ("naive", None),
+    "observed temperature": ("actual", None),
+    "naive temperature + wind forecast": ("naive", "forecast"),
+    "observed temperature + wind forecast": ("actual", "forecast"),
+    "observed temperature + observed wind": ("actual", "observed"),
 }
 
 
@@ -83,8 +89,9 @@ def features(df, temp="actual"):
     out["doy_sin"], out["doy_cos"] = np.sin(2 * np.pi * doy / 365.25), np.cos(2 * np.pi * doy / 365.25)
     if temp == "none":
         out = out.drop(columns=TEMP_COLS)
-    # Published at 12:00 on D-1 for all of D, so known when the forecast is made.
-    out["wind_fc"] = df["wind_forecast_mw"] if "wind_forecast_mw" in df else np.nan
+    # Fingrid's forecast is published on D-1 for all of D; the observed wind is the upper bound.
+    for col, src in WIND_COLS.values():
+        out[col] = df[src] if src in df else np.nan
     out["fingrid_fc"] = df["consumption_forecast_mw"] if "consumption_forecast_mw" in df else np.nan
     out["target"] = c
     return out
@@ -94,9 +101,9 @@ NUM = ["lag168", "lag48", "cons_24h_lag48", "temp", "hdd", "temp_24h_lag48", "do
 CAT = ["hour", "weekday"]
 
 
-def numeric(temp="actual", wind=False):
-    """Numeric model inputs for a temperature stand-in, with or without the wind forecast."""
-    return [c for c in NUM if temp != "none" or c not in TEMP_COLS] + (["wind_fc"] if wind else [])
+def numeric(temp="actual", wind=None):
+    """Numeric model inputs for a temperature stand-in and a wind input (None, "forecast" or "observed")."""
+    return [c for c in NUM if temp != "none" or c not in TEMP_COLS] + ([WIND_COLS[wind][0]] if wind else [])
 
 
 def models(num=None):
@@ -131,7 +138,7 @@ def train_cutoff(first_day):
 def metrics(y, yhat):
     """MAE, RMSE, MAPE and bias over all hours, and the mean absolute error at each local
     day's peak hour (the hour with the highest actual consumption)."""
-    err = yhat - y
+    err = yhat.reindex(y.index) - y  # in y's order, so the positions below line up
     peak = y.reset_index(drop=True).groupby(y.index.tz_convert(TZ).date).idxmax()  # positions
     return {"mae_mw": float(np.abs(err).mean()), "rmse_mw": float(np.sqrt((err ** 2).mean())),
             "mape_pct": float((np.abs(err) / y).mean() * 100), "bias_mw": float(err.mean()),
@@ -171,6 +178,7 @@ def evaluate(df, monthly=True, variants=None):
     monthly=False trains once on 2017-2024; monthly=True refits at the start of every
     test month, the way a model in use would be kept up to date."""
     variants = VARIANTS if variants is None else variants
+    variants = {k: v for k, v in variants.items() if v[1] is None or WIND_COLS[v[1]][1] in df}  # skip absent inputs
     X = {name: features(df, temp) for name, (temp, _) in variants.items()}
     nums = {name: numeric(temp, wind) for name, (temp, wind) in variants.items()}
     baselines = {k: v for k, v in BASELINES.items() if k != "Fingrid's forecast" or "consumption_forecast_mw" in df}

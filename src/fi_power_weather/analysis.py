@@ -86,6 +86,7 @@ def yearly(df, out):
 
 GBM_OBS = "gradient boosting, observed temperature"
 GBM_OBS_WIND = "gradient boosting, observed temperature + wind forecast"
+GBM_OBS_OBS = "gradient boosting, observed temperature + observed wind"
 
 
 def forecast_week(df, preds, out):
@@ -123,6 +124,7 @@ def forecast_week(df, preds, out):
             "coldest_hour_2026_temp_south_c": round(float(df.loc[p.index, "temp_south_c"].min()), 1),
             "coldest_hour_2017_2024_temp_south_c": round(float(df.loc[train.index, "temp_south_c"].min()), 1),
             "max_consumption_2017_2024_mw": round(float(train.max()), 0),
+            "max_consumption_before_2026_mw": round(float(df.loc[tl < pd.Timestamp("2026-01-01", tz=forecast.TZ), "consumption_mw"].max()), 0),
             "max_prediction_2026_mw": {m: round(float(p[m].max()), 0) for m in (GBM_OBS, GBM_OBS_WIND, "Fingrid's forecast")},
             "gbm_observed_temp_error_peak_day_and_neighbours_mw": {
                 "mean": round(float(miss.mean()), 0), "worst_hour": round(float(miss.min()), 0)}}
@@ -142,7 +144,7 @@ def bias_profile(df, preds):
         price_b = pd.cut(price, [-np.inf, 0, 10, 50, 100, np.inf], labels=["below 0", "0-10", "10-50", "50-100", "above 100"])
         temp_b = pd.cut(temp, [-np.inf, -10, 0, 10, np.inf], labels=["below -10", "-10 to 0", "0 to 10", "above 10"])
         out[period] = {}
-        for m in (GBM_OBS, GBM_OBS_WIND):
+        for m in (GBM_OBS, GBM_OBS_WIND, GBM_OBS_OBS):
             err = p[m] - p["actual"]
             out[period][m] = {
                 "by_month": err.groupby(loc.month).mean().round(0).to_dict(),
