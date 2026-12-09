@@ -1,0 +1,285 @@
+{
+  "coverage": {
+    "first_hour_utc": "2016-01-01 00:00:00+00:00",
+    "last_hour_utc": "2026-11-30 23:00:00+00:00",
+    "missing_hours": {
+      "consumption_mw": 167,
+      "wind_mw": 191,
+      "price_eur_mwh": 0,
+      "temp_south_c": 0,
+      "temp_all_c": 0
+    }
+  },
+  "heating_curve": {
+    "days": 1096,
+    "days_below_12c": 737,
+    "mw_per_degree_colder": 172.9,
+    "pct_of_mean_per_degree": 1.72
+  },
+  "price_by_temperature_and_wind": {
+    "hours": 25559,
+    "median_eur_mwh": {
+      "below −10 °C": {
+        "< 0.9 GW": 148.3,
+        "0.9–2.0": 121.4,
+        "2.0–3.7": 94.2,
+        "> 3.7 GW": 80.5
+      },
+      "−10 to 0 °C": {
+        "< 0.9 GW": 103.1,
+        "0.9–2.0": 70.3,
+        "2.0–3.7": 47.3,
+        "> 3.7 GW": 21.2
+      },
+      "0 to 10 °C": {
+        "< 0.9 GW": 81.1,
+        "0.9–2.0": 48.3,
+        "2.0–3.7": 25.4,
+        "> 3.7 GW": 5.0
+      },
+      "above 10 °C": {
+        "< 0.9 GW": 33.7,
+        "0.9–2.0": 19.3,
+        "2.0–3.7": 5.3,
+        "> 3.7 GW": 3.4
+      }
+    },
+    "negative_price_pct": {
+      "below −10 °C": {
+        "< 0.9 GW": 0.0,
+        "0.9–2.0": 0.0,
+        "2.0–3.7": 0.0,
+        "> 3.7 GW": 0.0
+      },
+      "−10 to 0 °C": {
+        "< 0.9 GW": 0.0,
+        "0.9–2.0": 0.0,
+        "2.0–3.7": 0.6,
+        "> 3.7 GW": 2.1
+      },
+      "0 to 10 °C": {
+        "< 0.9 GW": 0.3,
+        "0.9–2.0": 1.1,
+        "2.0–3.7": 5.9,
+        "> 3.7 GW": 7.0
+      },
+      "above 10 °C": {
+        "< 0.9 GW": 1.4,
+        "0.9–2.0": 5.9,
+        "2.0–3.7": 16.8,
+        "> 3.7 GW": 11.5
+      }
+    }
+  },
+  "yearly": {
+    "2016": {
+      "wind_gw": 0.33,
+      "price": 32.43,
+      "median_price": 31.06,
+      "negative_pct": 0.0,
+      "consumption_gw": 9.56
+    },
+    "2017": {
+      "wind_gw": 0.47,
+      "price": 33.19,
+      "median_price": 30.82,
+      "negative_pct": 0.0,
+      "consumption_gw": 9.52
+    },
+    "2018": {
+      "wind_gw": 0.62,
+      "price": 46.8,
+      "median_price": 46.1,
+      "negative_pct": 0.0,
+      "consumption_gw": 9.79
+    },
+    "2019": {
+      "wind_gw": 0.65,
+      "price": 44.04,
+      "median_price": 41.97,
+      "negative_pct": 0.0,
+      "consumption_gw": 9.52
+    },
+    "2020": {
+      "wind_gw": 0.82,
+      "price": 28.02,
+      "median_price": 24.11,
+      "negative_pct": 0.1,
+      "consumption_gw": 8.91
+    },
+    "2021": {
+      "wind_gw": 0.9,
+      "price": 72.34,
+      "median_price": 57.04,
+      "negative_pct": 0.06,
+      "consumption_gw": 9.67
+    },
+    "2022": {
+      "wind_gw": 1.27,
+      "price": 154.03,
+      "median_price": 124.97,
+      "negative_pct": 0.31,
+      "consumption_gw": 9.04
+    },
+    "2023": {
+      "wind_gw": 1.57,
+      "price": 56.47,
+      "median_price": 42.8,
+      "negative_pct": 5.33,
+      "consumption_gw": 9.07
+    },
+    "2024": {
+      "wind_gw": 2.22,
+      "price": 45.57,
+      "median_price": 27.62,
+      "negative_pct": 8.25,
+      "consumption_gw": 9.33
+    },
+    "2025": {
+      "wind_gw": 2.46,
+      "price": 40.49,
+      "median_price": 16.7,
+      "negative_pct": 5.31,
+      "consumption_gw": 9.65
+    },
+    "2026": {
+      "wind_gw": 2.54,
+      "price": 59.69,
+      "median_price": 34.84,
+      "negative_pct": 0.75,
+      "consumption_gw": 9.99
+    }
+  },
+  "forecast_scores": [
+    {
+      "period": "2025",
+      "model": "same hour last week",
+      "temperature": "-",
+      "mae_mw": 556.04,
+      "mape_pct": 5.64,
+      "bias_mw": -22.71,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "linear",
+      "temperature": "actual",
+      "mae_mw": 366.6,
+      "mape_pct": 3.76,
+      "bias_mw": -130.46,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "temperature": "actual",
+      "mae_mw": 347.86,
+      "mape_pct": 3.54,
+      "bias_mw": -140.76,
+      "n_hours": 8760
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "same hour last week",
+      "temperature": "-",
+      "mae_mw": 681.22,
+      "mape_pct": 6.59,
+      "bias_mw": -9.46,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "temperature": "actual",
+      "mae_mw": 447.41,
+      "mape_pct": 4.45,
+      "bias_mw": -176.21,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "temperature": "actual",
+      "mae_mw": 423.46,
+      "mape_pct": 4.13,
+      "bias_mw": -219.92,
+      "n_hours": 8016
+    },
+    {
+      "period": "2025",
+      "model": "linear",
+      "temperature": "naive",
+      "mae_mw": 404.36,
+      "mape_pct": 4.13,
+      "bias_mw": -78.19,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "temperature": "naive",
+      "mae_mw": 394.79,
+      "mape_pct": 4.0,
+      "bias_mw": -38.14,
+      "n_hours": 8760
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "temperature": "naive",
+      "mae_mw": 471.69,
+      "mape_pct": 4.6,
+      "bias_mw": -154.91,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "temperature": "naive",
+      "mae_mw": 470.75,
+      "mape_pct": 4.49,
+      "bias_mw": -210.58,
+      "n_hours": 8016
+    }
+  ],
+  "forecast_week": {
+    "peak_day": "2026-01-09"
+  },
+  "forecast_bias_gbm_actual_temp": {
+    "2025": {
+      "by_month": {
+        "1": -65.0,
+        "2": -201.0,
+        "3": -97.0,
+        "4": -251.0,
+        "5": -171.0,
+        "6": -123.0,
+        "7": -30.0,
+        "8": -18.0,
+        "9": -14.0,
+        "10": -102.0,
+        "11": -288.0,
+        "12": -339.0
+      },
+      "night_00_06": -189.0,
+      "day_08_20": -129.0
+    },
+    "2026 Jan-Nov": {
+      "by_month": {
+        "1": -377.0,
+        "2": -268.0,
+        "3": -482.0,
+        "4": -200.0,
+        "5": -153.0,
+        "6": -122.0,
+        "7": -126.0,
+        "8": -89.0,
+        "9": -6.0,
+        "10": -184.0,
+        "11": -413.0
+      },
+      "night_00_06": -247.0,
+      "day_08_20": -217.0
+    }
+  }
+}
