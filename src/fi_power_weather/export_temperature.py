@@ -9,7 +9,12 @@ DATABRICKS_TOKEN. The result is committed as data/derived/fmi_hourly_temperature
 temp_south_c is the mean over stations south of 64 N, where most of Finland's
 population and electricity use are; temp_all_c is the mean over all stations.
 """
-import csv, gzip, json, os, time, urllib.request
+import csv
+import gzip
+import json
+import os
+import time
+import urllib.request
 
 SQL = """
 select ts_utc,

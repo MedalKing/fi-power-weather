@@ -1,4 +1,5 @@
-"""Load the four hourly series and join them into one frame (UTC index)."""
+"""Load the hourly series and join them into one frame (UTC index)."""
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -6,26 +7,52 @@ import pandas as pd
 RAW = Path("data/raw")
 DERIVED = Path("data/derived")
 START, END = "2016-01-01 00:00", "2026-11-30 23:00"
+FINGRID = {"consumption_mw": "fingrid_124_consumption_mw.csv.gz", "wind_mw": "fingrid_75_wind_mw.csv.gz"}
 
 
 def _read(path, cols):
-    df = pd.read_csv(path, parse_dates=["ts_utc"])
+    df = pd.read_csv(path)
     df["ts_utc"] = pd.to_datetime(df["ts_utc"], utc=True)
-    return df.set_index("ts_utc")[cols]
+    df = df.set_index("ts_utc")
+    off_hour = df.index != df.index.floor("h")
+    if off_hour.any():
+        raise ValueError(f"{path}: {off_hour.sum()} timestamps are not on the hour; expected hourly data")
+    dup = df.index.duplicated()
+    if dup.any():
+        warnings.warn(f"{path}: {dup.sum()} duplicate hours, keeping the first of each", stacklevel=3)
+    return df.loc[~dup, cols]
 
 
 def hourly(raw=RAW, derived=DERIVED):
     """One row per UTC hour, START..END; missing hours stay NaN."""
     parts = [
-        _read(Path(derived) / "fingrid_124_consumption_mw.csv.gz", ["consumption_mw"]),
-        _read(Path(derived) / "fingrid_75_wind_mw.csv.gz", ["wind_mw"]),
+        _read(Path(derived) / FINGRID["consumption_mw"], ["consumption_mw"]),
+        _read(Path(derived) / FINGRID["wind_mw"], ["wind_mw"]),
         _read(Path(raw) / "fi_dayahead_prices.csv", ["price_eur_mwh"]),
         _read(Path(derived) / "fmi_hourly_temperature.csv.gz", ["temp_south_c", "temp_all_c"]),
     ]
     idx = pd.date_range(START, END, freq="h", tz="UTC")
-    df = pd.concat([p[~p.index.duplicated()].reindex(idx) for p in parts], axis=1)
+    df = pd.concat([p.reindex(idx) for p in parts], axis=1)
     df.index.name = "ts_utc"
     return df
+
+
+def fingrid_quality(derived=DERIVED):
+    """Per Fingrid series in START..END: hours present, hours with fewer values than a
+    complete hour (partial, kept as the mean of what they have), and hours with more
+    (excess, which should not happen after fetch_fingrid.to_hourly)."""
+    out = {}
+    lo, hi = pd.Timestamp(START, tz="UTC"), pd.Timestamp(END, tz="UTC")
+    for col, name in FINGRID.items():
+        d = pd.read_csv(Path(derived) / name)
+        d["ts_utc"] = pd.to_datetime(d["ts_utc"], utc=True)
+        d = d[(d.ts_utc >= lo) & (d.ts_utc <= hi)]
+        partial = d[d.n_values < d.n_expected]
+        out[col] = {"hours": int(len(d)), "partial_hours": int(len(partial)),
+                    "excess_hours": int((d.n_values > d.n_expected).sum()),
+                    "shifted_hours": int(d["shifted"].sum()) if "shifted" in d else 0,
+                    "partial_hours_by_n_values": {int(k): int(v) for k, v in partial.n_values.value_counts().sort_index().items()}}
+    return out
 
 
 def daily_local(df):

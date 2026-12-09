@@ -1,8 +1,11 @@
 """Build every figure and number in the README: python -m fi_power_weather.analysis"""
 import json
+import platform
+from importlib.metadata import version
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -116,7 +119,10 @@ def main():
     scores, preds = forecast.evaluate(df, monthly=True)
     results = {
         "coverage": {"first_hour_utc": str(df.index[0]), "last_hour_utc": str(df.index[-1]),
-                     "missing_hours": df.isna().sum().astype(int).to_dict()},
+                     "missing_hours": df.isna().sum().astype(int).to_dict(),
+                     "fingrid_quality": data.fingrid_quality()},
+        "environment": {"python": platform.python_version(),
+                        **{p: version(p) for p in ("pandas", "numpy", "scikit-learn", "matplotlib", "holidays")}},
         "heating_curve": heating_curve(df, IMG / "heating-curve.png"),
         "price_by_temperature_and_wind": price_grid(df, IMG / "price-temperature-wind.png"),
         "yearly": yearly(df, IMG / "yearly-wind-negative-prices.png"),

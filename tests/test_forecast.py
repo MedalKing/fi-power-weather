@@ -5,18 +5,19 @@ import pytest
 from fi_power_weather import forecast
 
 
-def _frame(hours=24 * 30, seed=0):
+def _frame(hours=24 * 30, seed=0, start="2024-01-01"):
     rng = np.random.default_rng(seed)
-    idx = pd.date_range("2024-01-01", periods=hours, freq="h", tz="UTC")
+    idx = pd.date_range(start, periods=hours, freq="h", tz="UTC")
     return pd.DataFrame({"consumption_mw": 9000 + rng.normal(0, 300, hours),
                          "temp_south_c": rng.normal(0, 5, hours)}, index=idx)
 
 
 @pytest.mark.parametrize("temp", ["actual", "naive"])
-def test_features_use_no_consumption_after_day_d_minus_2(temp):
+@pytest.mark.parametrize("i", [200, 500, 719])
+def test_features_use_no_consumption_from_the_last_47_hours(temp, i):
     """Changing consumption in the last 47 hours before an hour must not change that hour's inputs."""
     df = _frame()
-    t = df.index[500]
+    t = df.index[i]
     before = forecast.features(df, temp).loc[t]
     changed = df.copy()
     changed.loc[t - pd.Timedelta(hours=47):t, "consumption_mw"] += 5000
@@ -25,9 +26,10 @@ def test_features_use_no_consumption_after_day_d_minus_2(temp):
     pd.testing.assert_series_equal(before[cols], after[cols])
 
 
-def test_naive_temperature_uses_no_weather_after_day_d_minus_2():
+@pytest.mark.parametrize("i", [200, 500, 719])
+def test_naive_temperature_uses_no_weather_from_the_last_47_hours(i):
     df = _frame()
-    t = df.index[500]
+    t = df.index[i]
     before = forecast.features(df, "naive").loc[t]
     changed = df.copy()
     changed.loc[t - pd.Timedelta(hours=47):t, "temp_south_c"] -= 30
@@ -36,11 +38,78 @@ def test_naive_temperature_uses_no_weather_after_day_d_minus_2():
 
 
 def test_holidays_and_local_hour():
-    idx = pd.DatetimeIndex(["2025-12-05 22:00", "2025-12-06 10:00"], tz="UTC")  # 6.12. is Independence Day
+    idx = pd.DatetimeIndex(["2025-12-05 22:00", "2025-12-05 23:00"], tz="UTC")  # 6.12. is Independence Day
     df = pd.DataFrame({"consumption_mw": [1.0, 1.0], "temp_south_c": [0.0, 0.0]}, index=idx)
     f = forecast.features(df)
-    assert f["hour"].tolist() == [0, 12]
+    assert f["hour"].tolist() == [0, 1]
     assert f["holiday"].tolist() == [1, 1]
+    assert f["weekday"].tolist() == [5, 5]  # Saturday
+
+
+@pytest.mark.parametrize("start, hours, weekday", [
+    ("2025-03-29 23:00", [1, 2, 4, 5], 6),  # clocks go forward 03:00 -> 04:00 on Sunday 30 March
+    ("2025-10-25 23:00", [2, 3, 3, 4], 6),  # clocks go back 04:00 -> 03:00 on Sunday 26 October
+])
+def test_local_calendar_across_daylight_saving(start, hours, weekday):
+    df = _frame(hours=4, start=start)
+    f = forecast.features(df)
+    assert f["hour"].tolist() == hours
+    assert set(f["weekday"]) == {weekday}
+    assert set(f["holiday"]) == {0}
+
+
+def test_features_reject_gaps_and_naive_timestamps():
+    df = _frame(hours=48)
+    with pytest.raises(ValueError, match="continuous hourly"):
+        forecast.features(df.drop(df.index[10]))
+    with pytest.raises(ValueError, match="continuous hourly"):
+        forecast.features(pd.concat([df, df.iloc[[5]]]).sort_index())
+    with pytest.raises(ValueError, match="UTC"):
+        forecast.features(df.tz_localize(None))
+
+
+@pytest.mark.parametrize("end, last_local", [
+    ("2025-03-30", "2025-03-30 23:00"),  # clocks go forward: 23-hour day
+    ("2025-10-26", "2025-10-26 23:00"),  # clocks go back: 25-hour day
+])
+def test_period_ends_at_local_midnight_on_daylight_saving_days(end, last_local):
+    X = forecast.features(_frame(hours=24 * 20, start=(pd.Timestamp(end) - pd.Timedelta(days=12)).strftime("%Y-%m-%d")))
+    p = forecast._period(X, "2025-01-01", end)
+    assert p.index.tz_convert(forecast.TZ)[-1].strftime("%Y-%m-%d %H:%M") == last_local
+
+
+def test_train_cutoff():
+    assert forecast.train_cutoff("2025-03-01") == "2025-02-27"
+    assert forecast.train_cutoff("2025-01-01") == "2024-12-30"
+
+
+class _Recorder:
+    """Stand-in model that remembers the last timestamp it was trained on."""
+    seen = []
+
+    def fit(self, X, y):
+        _Recorder.seen.append(X.index.max())
+        return self
+
+    def predict(self, X):
+        return np.zeros(len(X))
+
+
+@pytest.mark.parametrize("monthly", [True, False])
+def test_refit_trains_only_on_consumption_known_at_noon_on_d_minus_1(monkeypatch, monthly):
+    df = _frame(hours=24 * 120, start="2024-11-01")
+    monkeypatch.setattr(forecast, "TRAIN", ("2024-11-01", "2024-12-31"))
+    monkeypatch.setattr(forecast, "models", lambda: {"recorder": _Recorder()})
+    _Recorder.seen = []
+    X = forecast.features(df)
+    test = forecast._period(X, "2025-01-01", "2025-02-28")
+    forecast._fit_predict(X, forecast.TRAIN[1], test, monthly=monthly)
+    first_days = ["2025-01-01", "2025-02-01"] if monthly else ["2025-01-01"]
+    assert len(_Recorder.seen) == len(first_days)
+    for last_trained, first_day in zip(_Recorder.seen, first_days, strict=True):
+        made_at = pd.Timestamp(first_day, tz=forecast.TZ) - pd.Timedelta(hours=12)  # 12:00 on D-1
+        # the last training hour must have ended before the forecast was made
+        assert last_trained + pd.Timedelta(hours=1) <= made_at
 
 
 def test_metrics():

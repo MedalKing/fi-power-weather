@@ -1,11 +1,11 @@
 period,model,temperature,mae_mw,mape_pct,bias_mw,n_hours
-2025,same hour last week,-,556.04,5.64,-22.71,8760
-2025,linear,actual,366.6,3.76,-130.46,8760
-2025,gradient boosting,actual,347.86,3.54,-140.76,8760
+2025,same hour last week,-,556.03,5.64,-22.71,8760
+2025,linear,actual,366.62,3.76,-130.39,8760
+2025,gradient boosting,actual,348.19,3.54,-140.93,8760
 2026 Jan-Nov,same hour last week,-,681.22,6.59,-9.46,8016
-2026 Jan-Nov,linear,actual,447.41,4.45,-176.21,8016
-2026 Jan-Nov,gradient boosting,actual,423.46,4.13,-219.92,8016
-2025,linear,naive,404.36,4.13,-78.19,8760
-2025,gradient boosting,naive,394.79,4.0,-38.14,8760
-2026 Jan-Nov,linear,naive,471.69,4.6,-154.91,8016
-2026 Jan-Nov,gradient boosting,naive,470.75,4.49,-210.58,8016
+2026 Jan-Nov,linear,actual,447.31,4.45,-176.26,8016
+2026 Jan-Nov,gradient boosting,actual,426.4,4.15,-221.17,8016
+2025,linear,naive,404.4,4.13,-78.13,8760
+2025,gradient boosting,naive,399.36,4.04,-43.89,8760
+2026 Jan-Nov,linear,naive,471.81,4.6,-155.08,8016
+2026 Jan-Nov,gradient boosting,naive,472.16,4.49,-212.57,8016

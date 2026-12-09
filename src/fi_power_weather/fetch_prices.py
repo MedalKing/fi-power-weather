@@ -5,9 +5,29 @@ Finnish bidding zone. Nord Pool owns the price data, so it is not committed to
 this repository; run this script to fetch it. Since 1.10.2025 the day-ahead
 market has 15-minute products; the API returns hourly means.
 """
-import csv, json, sys, urllib.request
+import csv
+import json
+import sys
+import urllib.request
+from datetime import datetime
+from pathlib import Path
 
 URL = "https://sahkotin.fi/prices?start={start}&end={end}"
+
+
+def check_hourly(rows):
+    """Raise unless the rows are unique and on the hour; report gaps.
+
+    If the API ever switched to 15-minute rows, data.hourly would otherwise keep only
+    the :00 price of each hour without notice."""
+    ts = [datetime.fromisoformat(r["date"].replace("Z", "+00:00")) for r in rows]
+    if any(t.minute or t.second or t.microsecond for t in ts):
+        raise ValueError("prices are not hourly: some timestamps are not on the hour")
+    if len(set(ts)) != len(ts):
+        raise ValueError("prices contain duplicate hours")
+    gaps = sum((b - a).total_seconds() != 3600 for a, b in zip(ts, ts[1:], strict=False))
+    if gaps:
+        print(f"warning: {gaps} gaps between consecutive price hours", file=sys.stderr)
 
 
 def main(out="data/raw/fi_dayahead_prices.csv", first_year=2016, last="2026-12-01T00:00:00.000Z"):
@@ -21,6 +41,8 @@ def main(out="data/raw/fi_dayahead_prices.csv", first_year=2016, last="2026-12-0
         prices = json.load(urllib.request.urlopen(req, timeout=120))["prices"]
         rows += prices
         print(y, len(prices), file=sys.stderr)
+    check_hourly(rows)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["ts_utc", "price_eur_mwh"])
