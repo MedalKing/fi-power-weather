@@ -1,15 +1,19 @@
 """Day-ahead forecast of Finland's hourly electricity consumption.
 
-The forecast for day D is made at 12:00 Finnish time on day D-1, the time the
-day-ahead market closes, for all hours of D. Every input must be known then:
-consumption only up to the end of day D-2 (lags of 48 h or more), and weather
-either from a forecast or, here, from two stand-ins:
+The forecast for day D is made at 12:00 Finnish time on day D-1, an hour before
+the day-ahead auction closes (12:00 CET = 13:00 Finnish time), for all 24 hours
+of D. Every input must be known then: consumption only from 48 hours or more
+before the target hour, and weather either from a forecast or, here, from two
+stand-ins:
 
 - ``actual``: the observed temperature of the target hour. A perfect forecast,
   so this is an upper bound on what a real weather forecast gives.
 - ``naive``: the temperature 48 h earlier, a forecast anyone has at noon D-1.
 
 Real weather forecasts land between the two, closer to ``actual`` for the next day.
+
+Models are retrained at the start of every test month on everything known when
+the first forecast of that month is made (see ``train_cutoff``).
 """
 import holidays
 import numpy as np
@@ -20,26 +24,41 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+TZ = "Europe/Helsinki"
 TRAIN = ("2017-01-01", "2024-12-31")
 TESTS = {"2025": ("2025-01-01", "2025-12-31"), "2026 Jan-Nov": ("2026-01-01", "2026-11-30")}
 HDD_BASE_C = 17.0
 
 
+def check_hourly_index(index):
+    """Raise unless index is a tz-aware UTC DatetimeIndex with one row per hour and no gaps.
+
+    The features use shift() and rolling() on rows, so a row must be exactly one hour."""
+    if not isinstance(index, pd.DatetimeIndex) or index.tz is None or str(index.tz) != "UTC":
+        raise ValueError("index must be a tz-aware UTC DatetimeIndex")
+    if len(index) > 1 and not (index.to_series().diff().iloc[1:] == pd.Timedelta(hours=1)).all():
+        raise ValueError("index must be continuous hourly (no gaps, duplicates or other steps); reindex first")
+
+
 def features(df, temp="actual"):
-    """Features for each UTC hour, using only data known at noon the day before."""
+    """Features for each UTC hour, using only data known at noon the day before.
+
+    ``cons_24h_lag48`` and ``temp_24h_lag48`` are means of the 24 hours that end
+    48 hours before the target hour (a rolling window, not calendar day D-2)."""
+    check_hourly_index(df.index)
     c = df["consumption_mw"]
-    local = df.index.tz_convert("Europe/Helsinki")
-    fi_holidays = holidays.Finland(years=range(2015, 2028))
+    local = df.index.tz_convert(TZ)
+    fi_holidays = holidays.Finland(years=range(local.year.min() - 1, local.year.max() + 2))
     t = df["temp_south_c"] if temp == "actual" else df["temp_south_c"].shift(48)
     out = pd.DataFrame(index=df.index)
     out["lag168"] = c.shift(168)
     out["lag48"] = c.shift(48)
-    out["mean_d2"] = c.shift(48).rolling(24, min_periods=20).mean()
+    out["cons_24h_lag48"] = c.shift(48).rolling(24, min_periods=20).mean()
     out["temp"] = t
     out["hdd"] = (HDD_BASE_C - t).clip(lower=0)
-    out["temp_d2"] = df["temp_south_c"].shift(48).rolling(24, min_periods=20).mean()
+    out["temp_24h_lag48"] = df["temp_south_c"].shift(48).rolling(24, min_periods=20).mean()
     out["hour"] = local.hour
-    out["weekday"] = local.weekday
+    out["weekday"] = local.day_of_week
     out["holiday"] = np.array([d in fi_holidays for d in local.date]).astype(int)
     doy = local.day_of_year
     out["doy_sin"], out["doy_cos"] = np.sin(2 * np.pi * doy / 365.25), np.cos(2 * np.pi * doy / 365.25)
@@ -47,7 +66,7 @@ def features(df, temp="actual"):
     return out
 
 
-NUM = ["lag168", "lag48", "mean_d2", "temp", "hdd", "temp_d2", "doy_sin", "doy_cos", "holiday"]
+NUM = ["lag168", "lag48", "cons_24h_lag48", "temp", "hdd", "temp_24h_lag48", "doy_sin", "doy_cos", "holiday"]
 CAT = ["hour", "weekday"]
 
 
@@ -61,9 +80,18 @@ def models():
 
 
 def _period(X, start, end):
-    ts = X.index.tz_convert("Europe/Helsinki")
-    m = (ts >= pd.Timestamp(start, tz="Europe/Helsinki")) & (ts < pd.Timestamp(end, tz="Europe/Helsinki") + pd.Timedelta(days=1))
+    """Rows from local day start through local day end (inclusive), without missing values."""
+    ts = X.index.tz_convert(TZ)
+    m = (ts >= pd.Timestamp(start, tz=TZ)) & (ts < pd.Timestamp(end, tz=TZ) + pd.Timedelta(days=1))
     return X[m].dropna()
+
+
+def train_cutoff(first_day):
+    """Last local calendar day whose consumption can be trained on when forecasting first_day.
+
+    The forecast is made at 12:00 on first_day - 1, when that day's consumption is
+    still incomplete, so training ends with first_day - 2."""
+    return (pd.Timestamp(first_day) - pd.Timedelta(days=2)).strftime("%Y-%m-%d")
 
 
 def metrics(y, yhat):
@@ -72,13 +100,19 @@ def metrics(y, yhat):
             "bias_mw": float(err.mean()), "n_hours": int(len(y))}
 
 
+def _chunks(test, monthly):
+    if not monthly:
+        return [test]
+    return [g for _, g in test.groupby(test.index.tz_convert(TZ).strftime("%Y-%m"))]
+
+
 def _fit_predict(X, train_end, test, monthly):
-    """Fit on 2017..train_end and predict test; with monthly=True, refit at each month start
-    on everything up to the end of the previous month (all of it known by then)."""
+    """Fit on TRAIN[0]..train_end and predict test; with monthly=True, refit at each month
+    start on everything known at noon on the day before the month's first day."""
     out = {name: [] for name in models()}
-    chunks = [test] if not monthly else [g for _, g in test.groupby(test.index.tz_convert("Europe/Helsinki").strftime("%Y-%m"))]
-    for chunk in chunks:
-        end = train_end if not monthly else (chunk.index.tz_convert("Europe/Helsinki")[0].normalize() - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    for chunk in _chunks(test, monthly):
+        first_day = chunk.index.tz_convert(TZ)[0].strftime("%Y-%m-%d")
+        end = train_cutoff(first_day) if monthly else min(train_end, train_cutoff(first_day))
         train = _period(X, TRAIN[0], end)
         for name, m in models().items():
             m.fit(train[NUM + CAT], train["target"])

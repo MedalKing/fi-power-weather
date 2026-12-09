@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = ["pandas>=2.2", "numpy>=1.26", "scikit-learn>=1.5", "matplotlib>=3.9", "holidays>=0.60"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -18,3 +18,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 160
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = ["E401", "E702", "E731"]  # one-line imports and statements are this repo's style

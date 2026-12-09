@@ -45,7 +45,7 @@ Both matter at once: in every temperature band the median price falls steadily a
 ### 4. A day-ahead forecast of hourly consumption
 
 **Setup:** the forecast for day D is made at **12:00 Finnish time on day D−1**, an hour before the day-ahead auction closes (12:00 CET), for all 24 hours of D. Only data known by then is used:
-- consumption up to the end of D−2 (lags of 48 hours or more; a test checks this);
+- consumption from 48 hours or more before the target hour (a test checks this);
 - the calendar, including Finnish public holidays;
 - temperature, in two versions:
   - **observed:** the actual temperature of the hour, as a stand-in for a perfect weather forecast, so it is an upper bound;
@@ -53,17 +53,17 @@ Both matter at once: in every temperature band the median price falls steadily a
 
   A real weather forecast for the next day lands between the two.
 
-**Training and testing:** the models are trained on 2017–2024 and tested on 2025 and on January–November 2026. They are retrained at the start of every test month, as a model in use would be.
+**Training and testing:** the models are trained on 2017–2024 and tested on 2025 and on January–November 2026. They are retrained at the start of every test month, as a model in use would be, on the data known at noon on the day before the month's first day (so up to the end of its D−2; a test checks this).
 
 | Test period | Model | Temperature | MAE (MW) | MAPE | Bias (MW) |
 | --- | --- | --- | ---: | ---: | ---: |
 | 2025 | same hour last week | – | 556 | 5.6 % | −23 |
 | 2025 | linear (ridge) | observed | 367 | 3.8 % | −130 |
-| 2025 | gradient boosting | observed | **348** | **3.5 %** | −141 |
-| 2025 | gradient boosting | naive | 395 | 4.0 % | −38 |
+| 2025 | gradient boosting | observed | **349** | **3.5 %** | −143 |
+| 2025 | gradient boosting | naive | 398 | 4.0 % | −42 |
 | 2026 Jan–Nov | same hour last week | – | 681 | 6.6 % | −9 |
 | 2026 Jan–Nov | linear (ridge) | observed | 447 | 4.5 % | −176 |
-| 2026 Jan–Nov | gradient boosting | observed | **423** | **4.1 %** | −220 |
+| 2026 Jan–Nov | gradient boosting | observed | **424** | **4.1 %** | −220 |
 | 2026 Jan–Nov | gradient boosting | naive | 471 | 4.5 % | −211 |
 
 ![Forecasts in the week of the 2026 consumption peak](docs/images/forecast-peak-week.png)
@@ -80,9 +80,9 @@ Both matter at once: in every temperature band the median price falls steadily a
 
 - **Time:** every series is joined on UTC hours.
   - **Calendar features:** daily figures and features use the Finnish calendar (Europe/Helsinki), so daylight saving is handled.
-  - **15-minute data:** Fingrid publishes it from 13 June 2023 on. It is averaged to hourly means, and each hour keeps a count of how many values it had.
+  - **15-minute data:** Fingrid publishes it from 13 June 2023 on. It is averaged to hourly means. Records the API returns twice are counted once, and each hour keeps how many values it had and how many a complete hour has. About 370 consumption hours and 350 wind hours are partial (mostly 3 of 4 quarters) and are kept as the mean of what they have; `results.json` lists the counts.
 - **Gaps stay gaps:** 167 hours of consumption and 191 hours of wind are missing, and nothing is filled in.
-  - **Two-day inputs:** the forecast's day D−2 averages need at least 20 of their 24 hours.
+  - **Two-day inputs:** the forecast's 24-hour averages ending 48 hours before the target hour need at least 20 of their 24 hours.
   - **Forecast:** a test hour is skipped if any of its inputs is missing.
 - **Temperature quality:** only station readings without a quality flag from the lakehouse's checks are used.
 
@@ -90,13 +90,13 @@ Both matter at once: in every temperature band the median price falls steadily a
 
 ```bash
 py -3.12 -m venv .venv && .venv/Scripts/activate      # or python3 -m venv .venv && . .venv/bin/activate
-pip install -e '.[dev]'
-pytest
+pip install -r requirements.lock && pip install --no-deps -e .   # the exact versions results/ was made with
+pytest && ruff check src tests
 python -m fi_power_weather.fetch_prices                # day-ahead prices -> data/raw/ (not committed, see below)
 python -m fi_power_weather.analysis                    # figures -> docs/images/, numbers -> results/
 ```
 
-The consumption, wind and temperature series are committed under `data/derived/`, so the analysis runs without API keys. To refresh them:
+The consumption, wind and temperature series are committed under `data/derived/`, so the analysis runs without API keys. It does need the prices, which are not committed, so CI runs the tests and lint but not the analysis. `results.json` records the Python and package versions it was made with. To refresh them:
 - **Fingrid:** run `python -m fi_power_weather.fetch_fingrid` with a free key from [data.fingrid.fi](https://data.fingrid.fi) in `FINGRID_API_KEY`.
 - **Temperature:** run `python -m fi_power_weather.export_temperature <warehouse-id>` with `DATABRICKS_HOST` and `DATABRICKS_TOKEN` for the lakehouse workspace.
 
