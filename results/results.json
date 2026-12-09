@@ -59,14 +59,30 @@
   },
   "heating_curve": {
     "days": 1096,
-    "breakpoint_c": 14.25,
-    "days_below_breakpoint": 825,
-    "mw_per_degree_colder": 170.9,
-    "pct_of_mean_per_degree": 1.74,
+    "breakpoint_c": 13.0,
+    "breakpoint_c_each_year_alone": {
+      "2023": 12.25,
+      "2024": 12.5,
+      "2025": 13.5
+    },
+    "days_below_breakpoint": 773,
+    "mw_per_degree_colder": 183.2,
+    "pct_of_mean_per_degree": 1.84,
     "level_above_breakpoint_mw_by_year": {
-      "2023": 7417.0,
-      "2024": 7763.0,
-      "2025": 8239.0
+      "2023": 7493.0,
+      "2024": 7836.0,
+      "2025": 8345.0
+    },
+    "temperature_adjusted_mean_mw_2017_2025": {
+      "2017": 8014.0,
+      "2018": 8233.0,
+      "2019": 8044.0,
+      "2020": 7693.0,
+      "2021": 8020.0,
+      "2022": 7543.0,
+      "2023": 7493.0,
+      "2024": 7836.0,
+      "2025": 8345.0
     }
   },
   "price_by_temperature_and_wind": {

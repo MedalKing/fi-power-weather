@@ -13,12 +13,13 @@ Every figure and number below comes from one script, `python -m fi_power_weather
 
 ## Findings
 
-### 1. Each degree colder adds about 170 MW of consumption
+### 1. Each degree colder adds about 180 MW of consumption
 
 ![Daily consumption against daily mean temperature, 2023–2025](docs/images/heating-curve.png)
 
-- **The slope:** the fit is flat above a breakpoint and a straight line below it, with the breakpoint estimated from the data at **about 14 °C**. Below it (825 of the 1,096 days in 2023–2025), each degree colder adds **171 MW** of average consumption, 1.7 % of the average on those days.
-- **The whole curve moved up:** with the same breakpoint and slope, the flat part sits at 7.42 GW in 2023, 7.76 GW in 2024 and 8.24 GW in 2025. Consumption at a given temperature grew by about 0.8 GW in two years.
+- **The fit:** flat above a breakpoint and a straight line below it, with one breakpoint and one slope for 2023–2025 and a separate level for each year. The breakpoint is estimated from the data at **13 °C** (12.25–13.5 °C when each year is fitted alone). Below it (773 of the 1,096 days), each degree colder adds **183 MW** of average consumption, 1.8 % of the average on those days.
+- **The whole curve moved up:** the flat part sits at 7.49 GW in 2023, 7.84 GW in 2024 and 8.35 GW in 2025.
+- **Compared with the training years:** holding that breakpoint and slope fixed, the temperature-adjusted mean consumption was 7.7–8.2 GW in every year 2017–2021, fell to 7.5 GW in 2022–2023 (the energy crisis) and rose to 8.35 GW in 2025, above every year from 2017 on. This assumes the slope stayed the same over the years.
 - **Temperature measure:** the mean of the stations south of 64° N, where most people and most electricity use are.
 
 ### 2. Price depends on temperature and wind together
@@ -34,9 +35,10 @@ Both matter at once: in every temperature band the median price falls steadily a
 
 ### 3. More wind brought negative prices
 
-![Mean wind output and share of negative-price hours by year](docs/images/yearly-wind-negative-prices.png)
+![Mean wind output, share of negative-price hours and mean day-ahead price by year](docs/images/yearly-wind-negative-prices.png)
 
 - **Wind output:** the average grew from 0.33 GW in 2016 to 2.46 GW in 2025.
+- **Mean price:** €32–47/MWh in 2016–2019, a peak of €154/MWh in the 2022 energy crisis, €40/MWh in 2025 and €60/MWh in January–November 2026.
 - **Negative prices:** they were almost unknown before 2023. Then 5.3 % of hours had one in 2023, **8.3 % in 2024** and 5.3 % in 2025.
 - **2026 so far:** January to November 2026 has only 0.7 %, although wind output kept growing. This project doesn't explain that.
   - One likely factor: since October 2025 the day-ahead market trades 15-minute products, and the prices used here are hourly means of them. Averaging hides short negative spells.
@@ -104,7 +106,7 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 - **The 2026 peak:** the highest hour in this data, which starts in 2016, was 8 January 2026 at 17:00 Finnish time: 15,459 MW at −14.5 °C (the previous highest was 15,105 MW). The highest day was 9 January. On 8–10 January the model with observed temperature under-forecast by 1,323 MW on average (1,814 MW in the worst hour).
   - **It isn't a lack of cold days in training:** 2017–2024 includes hours down to −23.9 °C, colder than any hour in 2026 (−22.0 °C).
   - **It isn't a cap on the model either:** its highest forecast for 2026 was 14,130 MW, well below the highest hour it was trained on (14,996 MW). It simply expected less consumption at those temperatures than there was.
-  - **Consumption at a given temperature may have grown** faster than the training years show; section 1 checks this.
+  - **Consumption at a given temperature had grown:** section 1 shows the temperature-adjusted level of 2025 above every training year. A model trained mostly on lower years expects too little at the same temperature, which fits the under-forecast in 2026.
 
 `results.json` saves the numbers in this section. A test checks the table against `results/forecast_scores.csv`.
 
@@ -142,7 +144,9 @@ The consumption, wind and temperature series are committed under `data/derived/`
 **What each licence covers:**
 - **Code** (`src/`, `tests/`): [MIT](LICENSE).
 - **Data** in `data/derived/`: CC BY 4.0 from Fingrid and FMI, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
-- **Figures and results** (`docs/images/`, `results/`): derived from the data above. They are CC BY 4.0 with the same attribution, and each figure carries a source line.
+- **Figures and results from Fingrid and FMI data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
+- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, the price statistics and the error split by price in `results/results.json`): not under CC BY 4.0. Nord Pool's and sahkotin.fi's terms apply, and haven't been checked yet.
+- Each figure carries a source line.
 
 ## How this was built
 
