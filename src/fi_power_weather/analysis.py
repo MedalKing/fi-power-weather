@@ -30,46 +30,54 @@ YEAR_COLORS = {2023: "#8ab4f8", 2024: BLUE, 2025: "#0a3069"}
 BREAKPOINTS_C = np.arange(5, 20.01, 0.25)
 
 
-def _hinge_fit(t, y, breakpoints=BREAKPOINTS_C):
-    """Least-squares fit of y = a + b * max(k - t, 0), with the breakpoint k chosen from a grid."""
+def _hinge_fit(t, y, groups, breakpoints=BREAKPOINTS_C):
+    """Least-squares fit of y = level[group] + slope * max(k - t, 0): one breakpoint k (from a
+    grid) and one slope, with a separate level per group, so that a group that is higher
+    overall does not move the breakpoint. Returns (k, slope, {group: level})."""
+    keys = sorted(set(groups))
+    dummies = np.c_[[groups == g for g in keys]].T.astype(float)
     best = None
     for k in breakpoints:
-        X = np.c_[np.ones_like(t), np.clip(k - t, 0, None)]
+        X = np.c_[np.clip(k - t, 0, None), dummies]
         coef = np.linalg.lstsq(X, y, rcond=None)[0]
         sse = float(((X @ coef - y) ** 2).sum())
         if best is None or sse < best[0]:
             best = (sse, float(k), coef)
-    return best[1], best[2][0], best[2][1]
+    _, k, coef = best
+    return k, float(coef[0]), {int(g): float(v) for g, v in zip(keys, coef[1:], strict=True)}
 
 
 def heating_curve(df, out):
-    """Daily consumption against temperature, 2023-2025: flat above a breakpoint, linear below it."""
-    d = data.daily_local(df)
-    d = d[(d.index.year >= 2023) & (d.index.year <= 2025)].dropna(subset=["consumption_mw", "temp_south_c"])
-    t, y = d.temp_south_c.to_numpy(), d.consumption_mw.to_numpy()
-    k, base, slope = _hinge_fit(t, y)
-    # Same breakpoint, separate level per year: how much the whole curve moved.
-    years = d.index.year.to_numpy()
-    X = np.c_[np.clip(k - t, 0, None), *[(years == yr) for yr in YEAR_COLORS]]
-    levels = np.linalg.lstsq(X, y, rcond=None)[0][1:]
+    """Daily consumption against temperature, 2023-2025: flat above a breakpoint, linear below it,
+    with a level per year. Also the temperature-adjusted level of every year 2017-2025, holding the
+    2023-2025 breakpoint and slope fixed."""
+    days = data.daily_local(df).dropna(subset=["consumption_mw", "temp_south_c"])
+    d = days[(days.index.year >= 2023) & (days.index.year <= 2025)]
+    t, y, years = d.temp_south_c.to_numpy(), d.consumption_mw.to_numpy(), d.index.year.to_numpy()
+    k, slope, levels = _hinge_fit(t, y, years)
+    per_year = {yr: _hinge_fit(t[years == yr], y[years == yr], years[years == yr])[0] for yr in YEAR_COLORS}
+    a = days[(days.index.year >= 2017) & (days.index.year <= 2025)]
+    adjusted = a.consumption_mw - slope * np.clip(k - a.temp_south_c, 0, None)
+    adjusted_by_year = adjusted.groupby(a.index.year).mean()
     fig, ax = plt.subplots(figsize=(7, 4.2))
+    xs = np.linspace(t.min(), t.max(), 200)
     for yr, color in YEAR_COLORS.items():
         m = years == yr
         ax.scatter(t[m], y[m] / 1000, s=6, alpha=0.5, color=color, linewidths=0, label=str(yr))
-    xs = np.linspace(t.min(), t.max(), 100)
-    ax.plot(xs, (base + slope * np.clip(k - xs, 0, None)) / 1000, color=ORANGE, lw=2,
-            label=f"fit: {slope:.0f} MW per °C colder below {k:.1f} °C")
+        ax.plot(xs, (levels[yr] + slope * np.clip(k - xs, 0, None)) / 1000, color=color, lw=1.6)
+    ax.plot([], [], color=MUTED, lw=1.6, label=f"fit: {slope:.0f} MW per °C colder below {k:g} °C")
     ax.set_xlabel("Daily mean temperature, southern and central Finland (°C)")
     ax.set_ylabel("Daily mean consumption (GW)")
     ax.set_title("Colder days use more electricity (2023–2025, one dot per day)", loc="left", color=INK)
     ax.legend(frameon=False, markerscale=2)
     fig.text(0.01, 0.01, SOURCES, color=MUTED, fontsize=7)
-    fig.tight_layout(); fig.savefig(out); plt.close(fig)
+    fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(out); plt.close(fig)
     below = y[t < k]
-    return {"days": int(len(d)), "breakpoint_c": k, "days_below_breakpoint": int(len(below)),
-            "mw_per_degree_colder": round(float(slope), 1),
-            "pct_of_mean_per_degree": round(float(slope / below.mean() * 100), 2),
-            "level_above_breakpoint_mw_by_year": {yr: round(float(v), 0) for yr, v in zip(YEAR_COLORS, levels, strict=True)}}
+    return {"days": int(len(d)), "breakpoint_c": k, "breakpoint_c_each_year_alone": per_year,
+            "days_below_breakpoint": int(len(below)), "mw_per_degree_colder": round(slope, 1),
+            "pct_of_mean_per_degree": round(slope / float(below.mean()) * 100, 2),
+            "level_above_breakpoint_mw_by_year": {yr: round(v, 0) for yr, v in levels.items()},
+            "temperature_adjusted_mean_mw_2017_2025": adjusted_by_year.round(0).to_dict()}
 
 
 def price_grid(df, out):
@@ -145,7 +153,7 @@ def forecast_week(df, preds, out):
                  loc="left", color=INK, fontsize=10)
     ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=8.5)
     fig.text(0.01, 0.01, SOURCES, color=MUTED, fontsize=7)
-    fig.tight_layout(); fig.savefig(out); plt.close(fig)
+    fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(out); plt.close(fig)
     rec = p["actual"].idxmax()
     tl = df.index.tz_convert(forecast.TZ)
     train = df.loc[(tl >= pd.Timestamp(forecast.TRAIN[0], tz=forecast.TZ))
