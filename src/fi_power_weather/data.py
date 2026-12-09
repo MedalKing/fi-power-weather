@@ -7,7 +7,11 @@ import pandas as pd
 RAW = Path("data/raw")
 DERIVED = Path("data/derived")
 START, END = "2016-01-01 00:00", "2026-11-30 23:00"
-FINGRID = {"consumption_mw": "fingrid_124_consumption_mw.csv.gz", "wind_mw": "fingrid_75_wind_mw.csv.gz"}
+FINGRID = {"consumption_mw": "fingrid_124_consumption_mw.csv.gz", "wind_mw": "fingrid_75_wind_mw.csv.gz",
+           # Fingrid's day-ahead forecasts, published at 12:00 EET on D-1 (optional)
+           "consumption_forecast_mw": "fingrid_165_consumption_forecast_mw.csv.gz",
+           "wind_forecast_mw": "fingrid_246_wind_forecast_mw.csv.gz"}
+OPTIONAL = {"consumption_forecast_mw", "wind_forecast_mw"}
 
 
 def _read(path, cols):
@@ -25,9 +29,10 @@ def _read(path, cols):
 
 def hourly(raw=RAW, derived=DERIVED):
     """One row per UTC hour, START..END; missing hours stay NaN."""
-    parts = [
-        _read(Path(derived) / FINGRID["consumption_mw"], ["consumption_mw"]),
-        _read(Path(derived) / FINGRID["wind_mw"], ["wind_mw"]),
+    # The measured series are required; the forecasts are skipped if their file is absent.
+    parts = [_read(Path(derived) / name, [col]) for col, name in FINGRID.items()
+             if col not in OPTIONAL or (Path(derived) / name).exists()]
+    parts += [
         _read(Path(raw) / "fi_dayahead_prices.csv", ["price_eur_mwh"]),
         _read(Path(derived) / "fmi_hourly_temperature.csv.gz", ["temp_south_c", "temp_all_c"]),
     ]
@@ -44,6 +49,8 @@ def fingrid_quality(derived=DERIVED):
     out = {}
     lo, hi = pd.Timestamp(START, tz="UTC"), pd.Timestamp(END, tz="UTC")
     for col, name in FINGRID.items():
+        if not (Path(derived) / name).exists():
+            continue
         d = pd.read_csv(Path(derived) / name)
         d["ts_utc"] = pd.to_datetime(d["ts_utc"], utc=True)
         d = d[(d.ts_utc >= lo) & (d.ts_utc <= hi)]

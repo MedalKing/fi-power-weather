@@ -5,10 +5,10 @@ Needs FINGRID_API_KEY in the environment (free key: data.fingrid.fi).
 Datasets:
 - 124 electricity consumption in Finland (measured)
 - 75 wind power generation (measured)
-- 165 Fingrid's electricity consumption forecast, published once a day at 12:00
-  Finnish time for the next day
-- 246 Fingrid's wind power generation forecast, published once a day at 12:00
-  Finnish time for the next day
+- 165 Fingrid's electricity consumption forecast, published once a day at
+  12:00 EET (Fingrid's wording) for the next day
+- 246 Fingrid's wind power generation forecast, made once a day at 12:00 EET
+  for the next day
 
 Fingrid publishes hourly, 5-minute or 15-minute values depending on the dataset
 and the period. All are averaged to hourly means (UTC, labelled by the hour's
