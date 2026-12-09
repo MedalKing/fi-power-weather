@@ -54,7 +54,7 @@ def test_fingrid_quality_counts_partial_hours(tmp_path, short_range):
     _, der = _files(tmp_path, [("2024-01-01T00:00:00Z", 100, 4, 4), ("2024-01-01T01:00:00Z", 100, 2, 4),
                                ("2024-01-01T02:00:00Z", 100, 1, 1), ("2024-01-01T05:00:00Z", 100, 1, 4)])
     q = data.fingrid_quality(der)
-    assert q["consumption_mw"] == {"hours": 3, "partial_hours": 1, "excess_hours": 0, "partial_hours_by_n_values": {2: 1}}
+    assert q["consumption_mw"] == {"hours": 3, "partial_hours": 1, "excess_hours": 0, "shifted_hours": 0, "partial_hours_by_n_values": {2: 1}}
     assert q["wind_mw"]["partial_hours"] == 1
 
 
@@ -79,15 +79,15 @@ def test_fingrid_to_hourly_averages_quarter_hours_and_drops_duplicates():
             _rec("2024-06-26 13:00", 15, 10), _rec("2024-06-26 13:15", 15, 20)]  # partial hour
     h = fetch_fingrid.to_hourly(recs)
     t12, t13 = (pd.Timestamp(x, tz="UTC").to_pydatetime() for x in ("2024-06-26 12:00", "2024-06-26 13:00"))
-    assert h[t12] == (250.0, 4, 4)
-    assert h[t13] == (15.0, 2, 4)
+    assert h[t12] == (250.0, 4, 4, 0)
+    assert h[t13] == (15.0, 2, 4, 0)
 
 
 def test_fingrid_to_hourly_handles_hourly_and_five_minute_data():
     hourly = fetch_fingrid.to_hourly([_rec("2020-01-01 00:00", 60, 9000)])
-    assert list(hourly.values()) == [(9000.0, 1, 1)]
+    assert list(hourly.values()) == [(9000.0, 1, 1, 0)]
     five = fetch_fingrid.to_hourly([_rec(f"2024-01-01 00:{m:02d}", 5, m) for m in range(0, 60, 5)])
-    assert list(five.values()) == [(27.5, 12, 12)]
+    assert list(five.values()) == [(27.5, 12, 12, 0)]
 
 
 def test_fetch_prices_check_hourly():
@@ -103,13 +103,18 @@ def test_fingrid_to_hourly_drops_off_grid_hourly_records():
     # Seen in 2016-2020: an hourly record starting at 16:05 next to the 16:00 one.
     recs = [_rec("2016-03-16 16:00", 60, 9935), _rec("2016-03-16 16:05", 60, 10008), _rec("2016-03-16 17:00", 60, 10576)]
     h = fetch_fingrid.to_hourly(recs)
-    assert list(h.values()) == [(9935.0, 1, 1), (10576.0, 1, 1)]
+    assert list(h.values()) == [(9935.0, 1, 1, 0), (10576.0, 1, 1, 0)]
+
+
+def test_fingrid_to_hourly_uses_off_grid_records_when_the_hour_has_nothing_else():
+    h = fetch_fingrid.to_hourly([_rec("2016-09-11 10:05", 60, 9000), _rec("2016-09-11 11:00", 60, 9100)])
+    assert [h[k] for k in sorted(h)] == [(9000.0, 1, 1, 1), (9100.0, 1, 1, 0)]
 
 
 def test_fingrid_to_hourly_treats_equal_timestamps_in_other_formats_as_duplicates():
     a = _rec("2024-06-26 12:00", 15, 100)
     b = dict(a, startTime=a["startTime"].replace(".000Z", "Z"), value=120)
-    assert list(fetch_fingrid.to_hourly([a, b]).values()) == [(120.0, 1, 4)]
+    assert list(fetch_fingrid.to_hourly([a, b]).values()) == [(120.0, 1, 4, 0)]
 
 
 def test_fingrid_get_retries_truncated_json(monkeypatch):

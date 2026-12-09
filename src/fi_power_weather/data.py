@@ -50,6 +50,7 @@ def fingrid_quality(derived=DERIVED):
         partial = d[d.n_values < d.n_expected]
         out[col] = {"hours": int(len(d)), "partial_hours": int(len(partial)),
                     "excess_hours": int((d.n_values > d.n_expected).sum()),
+                    "shifted_hours": int(d["shifted"].sum()) if "shifted" in d else 0,
                     "partial_hours_by_n_values": {int(k): int(v) for k, v in partial.n_values.value_counts().sort_index().items()}}
     return out
 

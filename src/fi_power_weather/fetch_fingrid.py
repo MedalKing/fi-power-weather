@@ -12,8 +12,9 @@ Datasets:
 
 Fingrid publishes hourly, 5-minute or 15-minute values depending on the dataset
 and the period. All are averaged to hourly means (UTC, labelled by the hour's
-start). Each hour keeps ``n_values``, the number of distinct values it had, and
-``n_expected``, the number a complete hour has at that resolution, so partial
+start). Each hour keeps ``n_values``, the number of distinct values it had,
+``n_expected``, the number a complete hour has at that resolution, and
+``shifted`` (see ``to_hourly``), so partial
 hours can be found. Duplicate and off-grid records are
 dropped (see ``to_hourly``).
 
@@ -61,32 +62,37 @@ def _ts(s):
 
 
 def to_hourly(records):
-    """Hourly means of Fingrid records: {hour: (mean, n_values, n_expected)}.
+    """Hourly means of Fingrid records: {hour: (mean, n_values, n_expected, shifted)}.
 
-    Two kinds of extra records are dropped:
-    - duplicates: records with the same start time (compared as timestamps), of
-      which the last one is kept;
-    - off-grid records: records whose start is not a whole multiple of their own
-      length, such as the hourly records starting at hh:05 that the API returns
-      next to the hh:00 ones for some hours of 2016-2020.
+    - Duplicates (records with the same start time, compared as timestamps) are
+      counted once; the last one is kept.
+    - Off-grid records start at a time that is not a whole multiple of their own
+      length, such as the hourly records starting at hh:05 that the API returns for
+      some hours of 2016-2020. They are ignored when the hour has on-grid records.
+      When it has none (about 210 hours), the off-grid records are used and the
+      hour is marked ``shifted`` = 1.
 
     n_expected is 3600 s divided by the record length (1 for hourly data, 4 for
     15-minute data, 12 for 5-minute data)."""
-    unique = {}
+    on, off = {}, {}
     for r in records:
         if r.get("value") is None:
             continue
         start = _ts(r["startTime"])
         seconds = (_ts(r["endTime"]) - start).total_seconds() if r.get("endTime") else 3600
-        if seconds <= 0 or start.timestamp() % seconds:
-            continue  # off-grid
-        unique[start] = (r["value"], seconds)
-    sums, counts, expected = defaultdict(float), defaultdict(int), {}
-    for start, (value, seconds) in unique.items():
-        h = start.replace(minute=0, second=0, microsecond=0)
-        sums[h] += value; counts[h] += 1
-        expected[h] = max(expected.get(h, 1), max(1, round(3600 / seconds)))
-    return {h: (sums[h] / counts[h], counts[h], expected[h]) for h in sums}
+        if seconds <= 0:
+            continue
+        (off if start.timestamp() % seconds else on)[start] = (r["value"], seconds)
+    hours_on = {s.replace(minute=0, second=0, microsecond=0) for s in on}
+    sums, counts, expected, shifted = defaultdict(float), defaultdict(int), {}, {}
+    for source, is_off in ((on, 0), (off, 1)):
+        for start, (value, seconds) in source.items():
+            h = start.replace(minute=0, second=0, microsecond=0)
+            if is_off and h in hours_on:
+                continue
+            sums[h] += value; counts[h] += 1; shifted[h] = is_off
+            expected[h] = max(expected.get(h, 1), max(1, round(3600 / seconds)))
+    return {h: (sums[h] / counts[h], counts[h], expected[h], shifted[h]) for h in sums}
 
 
 def fetch(dataset, start, end, key):
@@ -125,9 +131,9 @@ def main(datasets=None, out_dir="data/derived", first_year=2016, last=None):
         path = os.path.join(out_dir, f"fingrid_{dataset}_{name}.csv.gz")
         with gzip.open(path, "wt", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["ts_utc", name, "n_values", "n_expected"])
+            w.writerow(["ts_utc", name, "n_values", "n_expected", "shifted"])
             for h in sorted(rows):
-                w.writerow([h.strftime("%Y-%m-%dT%H:%M:%SZ"), round(rows[h][0], 2), rows[h][1], rows[h][2]])
+                w.writerow([h.strftime("%Y-%m-%dT%H:%M:%SZ"), round(rows[h][0], 2), *rows[h][1:]])
         print(path, len(rows), file=sys.stderr)
 
 
