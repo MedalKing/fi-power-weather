@@ -19,7 +19,6 @@ Hourly series used by the analysis. All timestamps are UTC, labelled by the star
 **Licence and attribution:**
 - **Fingrid files:** contain data from Fingrid's open data service, [data.fingrid.fi](https://data.fingrid.fi), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: aggregated to hourly means.
 - **Temperature file:** contains data from the Finnish Meteorological Institute's open data, under [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence). Changed: quality-filtered and averaged by region and hour.
-
 - **Temperature forecast file:** weather data by [Open-Meteo.com](https://open-meteo.com), under [CC BY 4.0](https://open-meteo.com/en/licence), based on ECMWF open data (CC BY 4.0). Changed: averaged over 14 towns.
 
 These files are not covered by the repository's MIT licence, which applies to the code only.

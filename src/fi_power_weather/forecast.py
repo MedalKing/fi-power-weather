@@ -6,15 +6,21 @@ of D. Every input must be known then: consumption only from 48 hours or more
 before the target hour, and weather either from a forecast or, here, from two
 stand-ins:
 
-- ``actual``: the observed temperature of the target hour. A perfect forecast,
-  so this is an upper bound on what a real weather forecast gives.
+- ``actual``: the observed temperature of the target hour, a perfect forecast. It is a
+  reference, not a bound: a biased real forecast can score better by chance.
 - ``naive``: the temperature 48 h earlier, a forecast anyone has at noon D-1.
 - ``none``: no temperature input at all.
-- ``forecast_day1`` / ``forecast_day2``: the observed temperature plus the error of an
-  archived ECMWF forecast made about one / two days before the hour (see
-  fetch_weather_forecast). A forecast made at 12:00 on D-1 is between one and two days
-  old for the hours of D, so its error lies between these two. The model is trained on
-  observed temperature and fed the forecast only when predicting, as a deployed model is.
+- ``forecast``: the archived ECMWF forecast made about two days before the hour (see
+  fetch_weather_forecast), a mean over 14 towns, corrected toward the station mean with
+  the forecast's own error over the previous 30 days at the same hour, ending 48 h before
+  the hour, so only observations known at noon on D-1 are used (``station_correction``).
+  Every run it uses was out before noon on D-1.
+- ``forecast_raw``: the same forecast without the correction.
+- ``forecast_day1``: the corrected forecast made about one day before the hour. For most
+  hours of D that comes from runs made after noon on D-1, so it is optimistic.
+
+The model is trained on observed temperature and given a forecast only when predicting:
+the forecast archive starts in December 2024, too late to train on.
 
 Wind can be added as Fingrid's own day-ahead wind power forecast (dataset 246).
 Fingrid says it is made at 12:00 EET on D-1: 12:00 Finnish time in winter and,
@@ -54,7 +60,16 @@ def check_hourly_index(index):
 
 
 TEMP_COLS = ["temp", "hdd", "temp_24h_lag48"]
-TEMP_FORECASTS = {"forecast_day1": "om_temp_day1_c", "forecast_day2": "om_temp_day2_c"}
+TEMP_FORECASTS = {  # stand-in: (forecast column, corrected toward the station mean)
+    "forecast": ("om_temp_day2_c", True), "forecast_raw": ("om_temp_day2_c", False), "forecast_day1": ("om_temp_day1_c", True)}
+CORRECTION_DAYS = 30
+
+
+def station_correction(df, src):
+    """Mean of (station mean - forecast) at the same UTC hour of day over the CORRECTION_DAYS
+    days ending 48 h before each hour: known at noon on D-1 for every hour of D."""
+    err = (df["temp_south_c"] - df[src]).shift(48)
+    return err.groupby(err.index.hour).transform(lambda g: g.rolling(CORRECTION_DAYS, min_periods=10).mean())
 WIND_COLS = {"forecast": ("wind_fc", "wind_forecast_mw"), "observed": ("wind_obs", "wind_mw")}
 VARIANTS = {  # name: (temperature stand-in, wind input: None, "forecast" or "observed")
     "no temperature": ("none", None),
@@ -63,10 +78,11 @@ VARIANTS = {  # name: (temperature stand-in, wind input: None, "forecast" or "ob
     "naive temperature + wind forecast": ("naive", "forecast"),
     "observed temperature + wind forecast": ("actual", "forecast"),
     "observed temperature + observed wind": ("actual", "observed"),
-    "temperature forecast, 1 day old": ("forecast_day1", None),
-    "temperature forecast, 2 days old": ("forecast_day2", None),
-    "temperature forecast, 1 day old + wind forecast": ("forecast_day1", "forecast"),
-    "temperature forecast, 2 days old + wind forecast": ("forecast_day2", "forecast"),
+    "temperature forecast": ("forecast", None),
+    "temperature forecast + wind forecast": ("forecast", "forecast"),
+    "uncorrected temperature forecast": ("forecast_raw", None),
+    "uncorrected temperature forecast + wind forecast": ("forecast_raw", "forecast"),
+    "1-day-old temperature forecast + wind forecast (optimistic)": ("forecast_day1", "forecast"),
 }
 
 
@@ -82,9 +98,11 @@ def features(df, temp="actual"):
     if temp not in ("actual", "naive", "none", *TEMP_FORECASTS):
         raise ValueError(f"unknown temperature stand-in {temp!r}")
     if temp in TEMP_FORECASTS:
-        # Forecast error (older run - newest run, a town mean) added to the station mean.
-        src = TEMP_FORECASTS[temp]
-        t = df["temp_south_c"] + (df[src] - df["om_temp_c"]) if src in df else pd.Series(np.nan, index=df.index)
+        src, corrected = TEMP_FORECASTS[temp]
+        if src not in df:
+            t = pd.Series(np.nan, index=df.index)
+        else:
+            t = df[src] + station_correction(df, src) if corrected else df[src]
     else:
         t = df["temp_south_c"] if temp == "actual" else df["temp_south_c"].shift(48)
     out = pd.DataFrame(index=df.index)
@@ -192,7 +210,7 @@ def evaluate(df, monthly=True, variants=None):
     test month, the way a model in use would be kept up to date."""
     variants = VARIANTS if variants is None else variants
     variants = {k: v for k, v in variants.items()  # skip variants whose inputs are absent
-                if (v[1] is None or WIND_COLS[v[1]][1] in df) and (v[0] not in TEMP_FORECASTS or TEMP_FORECASTS[v[0]] in df)}
+                if (v[1] is None or WIND_COLS[v[1]][1] in df) and (v[0] not in TEMP_FORECASTS or TEMP_FORECASTS[v[0]][0] in df)}
     X = {name: features(df, temp) for name, (temp, _) in variants.items()}
     observed = features(df, "actual")  # forecast variants train on observed temperature
     nums = {name: numeric(temp, wind) for name, (temp, wind) in variants.items()}
