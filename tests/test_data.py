@@ -140,3 +140,33 @@ def test_town_mean_averages_towns_and_drops_incomplete_hours():
 
     rows = fw.town_mean([loc([1.0, 2.0]), loc([3.0, None])])
     assert rows == [["2025-01-01T00:00:00Z", 2.0, 2.0, 2.0]]
+
+
+def test_fetch_prices_quarters_requests_only_the_asked_range(monkeypatch, tmp_path):
+    asked = []
+
+    class Resp:
+        def __init__(self, url):
+            asked.append(url)
+            start = url.split("start=")[1].split("&")[0]
+            self.body = ('{"prices": [{"date": "%s", "value": 1.0}]}' % start).encode()
+
+        def read(self, *a):
+            return self.body
+
+    monkeypatch.setattr(fetch_prices.urllib.request, "urlopen", lambda req, timeout: Resp(req.full_url))
+    fetch_prices.quarters(tmp_path / "q.csv", start="2026-07-01T00:00:00.000Z", last="2026-08-01T00:00:00.000Z")
+    assert len(asked) == 1 and "start=2026-07-01T00:00:00.000Z" in asked[0] and "&quarter" in asked[0]
+    asked.clear()
+    fetch_prices.quarters(tmp_path / "q.csv", start="2026-03-01T00:00:00.000Z", last="2026-05-01T00:00:00.000Z")
+    assert [u.split("start=")[1][:10] for u in asked] == ["2026-03-01", "2026-04-01"]
+
+
+def test_fetch_prices_check_quarters():
+    from datetime import datetime, timedelta, timezone
+    t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    fetch_prices.check_quarters([t0, t0 + timedelta(minutes=15)])
+    with pytest.raises(ValueError):
+        fetch_prices.check_quarters([t0, t0 + timedelta(minutes=10)])
+    with pytest.raises(ValueError):
+        fetch_prices.check_quarters([t0, t0])

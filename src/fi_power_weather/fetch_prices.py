@@ -4,8 +4,9 @@ Source: sahkotin.fi API, which republishes Nord Pool day-ahead prices for the
 Finnish bidding zone. Nord Pool owns the price data, so it is not committed to
 this repository; run this script to fetch it. sahkotin.fi allows its free API for
 non-commercial use only, and asks that it is not loaded unnecessarily: the script
-makes one request per year. Since 1.10.2025 the day-ahead
-market has 15-minute products; the API returns hourly means.
+makes one request per year for hourly prices and two for the 15-minute prices. Since 1.10.2025 the day-ahead
+market has 15-minute products; by default the API returns their hourly means, and
+quarters() fetches the 15-minute prices themselves.
 """
 import csv
 import json
@@ -15,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 URL = "https://sahkotin.fi/prices?start={start}&end={end}"
-QUARTERS_FROM = "2025-09-30T22:00:00.000Z"  # first 15-minute delivery period, 00:00 CET on 1.10.2025
+QUARTERS_FROM = "2025-09-30T22:00:00.000Z"  # first 15-minute delivery period, 00:00 CEST on 1.10.2025
 
 
 def check_hourly(rows):
@@ -52,18 +53,26 @@ def main(out="data/raw/fi_dayahead_prices.csv", first_year=2016, last="2026-12-0
         w.writerows([r["date"], r["value"]] for r in rows)
 
 
+def check_quarters(ts):
+    """Raise unless the timestamps are unique quarter-hours; report gaps."""
+    if any(t.minute % 15 or t.second or t.microsecond for t in ts) or len(set(ts)) != len(ts):
+        raise ValueError("15-minute prices are not unique quarter-hours")
+    gaps = sum((b - a).total_seconds() != 900 for a, b in zip(ts, ts[1:], strict=False))
+    if gaps:
+        print(f"warning: {gaps} gaps between consecutive quarter-hours", file=sys.stderr)
+
+
 def quarters(out="data/raw/fi_dayahead_prices_15min.csv", start=QUARTERS_FROM, last="2026-12-01T00:00:00.000Z"):
     """The 15-minute prices since the day-ahead market moved to 15-minute products (two requests)."""
     mid = "2026-04-01T00:00:00.000Z"
     rows = []
-    for s, e in ((start, min(mid, last)), (mid, last)):
+    for s, e in ((start, min(mid, last)), (max(start, mid), last)):
         if s >= e:
             continue
         req = urllib.request.Request(URL.format(start=s, end=e) + "&quarter", headers={"User-Agent": "fi-power-weather"})
         rows += json.load(urllib.request.urlopen(req, timeout=120))["prices"]
     ts = [datetime.fromisoformat(r["date"].replace("Z", "+00:00")) for r in rows]
-    if any(t.minute % 15 or t.second for t in ts) or len(set(ts)) != len(ts):
-        raise ValueError("15-minute prices are not unique quarter-hours")
+    check_quarters(ts)
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
