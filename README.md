@@ -7,7 +7,8 @@ How weather drives Finland's electricity consumption and day-ahead prices, 2016 
 **In short:**
 - **Weather sets both demand and price.** Each degree colder adds about 180 MW of consumption. In 2024 to November 2026, cold, calm hours had a median day-ahead price of €148/MWh, and one in ten was above €315/MWh. More wind goes with lower prices: about €21/MWh less per GW on average, €7–11 when other plants have little load left to cover and €22–45 when they have much.
 - **Wind is losing value.** Wind earned 93–97 % of the average price in 2016–2019 and 55 % in 2025. It earned 65.5 % in January–November 2026, as negative prices nearly vanished. Averaging 15-minute prices to hours doesn't explain that.
-- **The consumption forecast is 5–18 % behind Fingrid's on average, and level with it at the peak.** Made at noon on D−1 from real temperature and wind forecasts, it has an MAE of 308 MW against Fingrid's 261 MW in 2025, and 343 against 327 MW in 2026; at each day's peak hour in 2026 it is slightly better (402 against 410 MW). Predicting the change from the last known day instead of the level halves its under-forecast, to Fingrid's level. Next step: price the remaining error with imbalance prices.
+- **The consumption forecast is 5–18 % behind Fingrid's on average, and level with it at the peak.** Made at noon on D−1 from real temperature and wind forecasts, it has an MAE of 308 MW against Fingrid's 261 MW in 2025, and 343 against 327 MW in 2026; at each day's peak hour in 2026 it is slightly better (402 against 410 MW). Predicting the change from the last known day instead of the level halves its under-forecast, to Fingrid's level.
+- **At imbalance prices, a forecast error's cost is set by the system, not the forecast.** Priced at eSett's imbalance prices, this forecast's errors cost €19.7M in 2025 and earned €18.0M in January–November 2026 (Fingrid's: €16.5M and €17.0M). With one imbalance price for short and long, the system's direction sets the sign; accuracy shrinks the money at stake.
 
 ## Findings
 
@@ -102,6 +103,25 @@ Both matter at once: in every temperature band the median price falls steadily a
   - **It isn't a cap on the model either:** its highest forecast for 2026 was 14,838 MW, below the highest hour it was trained on (14,996 MW). It expected less consumption at those temperatures than there was.
   - **Consumption at a given temperature had grown:** section 1 shows the temperature-adjusted level of 2025 above every training year.
 
+**What the error would have cost.** A party that buys its forecast in the day-ahead market settles the rest at the imbalance price. Since November 2021 that price is the same whether the party is short or long. So against a perfect forecast it pays *(actual − forecast) × (imbalance price − day-ahead price)* more, and gains when that product is negative. This uses [eSett](https://opendata.esett.com)'s 15-minute imbalance prices for Finland, applies each hour's error to its four quarters, and leaves out eSett's fees. The forecast covers all of Finland, so these are the sums for a party with the whole country's consumption, taking prices as given. Per MWh consumed they would carry over to a smaller portfolio only if its errors behaved the same way. *Net* adds up the hourly amounts with their sign. *Gross* adds them up without it: the money at stake. A test checks this table against `results.json`.
+
+| Forecast | 2025 net (M€) | 2025 net (€ per MWh consumed) | 2025 gross (M€) | 2026 Jan–Nov net (M€) | 2026 net (€ per MWh consumed) | 2026 gross (M€) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| this project's forecast | 19.7 | 0.23 | 167 | −18.0 | −0.23 | 123 |
+| the earlier model (predicts the level) | 20.6 | 0.24 | 166 | −28.1 | −0.35 | 120 |
+| Fingrid's forecast | 16.5 | 0.20 | 140 | −17.0 | −0.21 | 111 |
+| same hour two days earlier | 33.5 | 0.40 | 257 | −13.9 | −0.17 | 195 |
+| observed temperature + observed wind | 19.8 | 0.23 | 161 | −12.7 | −0.16 | 122 |
+
+- **The net result flips sign between the years, for every forecast.** All of them paid in 2025 and all gained in January–November 2026. This project's forecast paid in 10 of 12 months of 2025 and in 1 of 11 months of 2026. Either way it is about €0.2 per MWh consumed.
+- **The sign comes from the system, not from the forecast.** The forecast's shortfall hardly moves with the price gap (correlations of −0.09 to 0.03). What decides a year is where that gap falls relative to the forecast's own pattern: short in windy hours, long in calm, expensive ones.
+  - In 2025 the imbalance price averaged €25/MWh below the day-ahead price in hours above €100/MWh, so the forecast's errors in those hours, mostly surplus, cost €12.5M.
+  - In 2026 it averaged €12.5/MWh below the day-ahead price in the windiest quarter of hours, so its errors there, mostly shortfalls, earned €9.1M.
+- **Extreme prices matter, but they don't decide it.** The gap was beyond ±€1,000/MWh in 91 quarter-hours of 2025 and 27 of 2026. At 02:00 on 16 June 2025 the imbalance price was −€10,000/MWh, and the forecast's 310 MW surplus cost €3.1M in that one hour. Capping the gap at ±€500/MWh moves every total by less than €4M and changes no sign.
+- **Accuracy buys less money at stake, not a lower bill.** From the naive forecast to this project's to Fingrid's, the gross falls from €257M to €167M to €140M in 2025, and from €195M to €123M to €111M in 2026. The day-to-day spread falls too: the standard deviation of the daily result is €735k, €610k and €557k in 2025, and €672k, €471k and €377k in 2026. The net doesn't follow accuracy.
+- **Being short was cheap in these two years, the cold peak included.** The imbalance price averaged €1.8/MWh (2025) and €3.7/MWh (2026) below the day-ahead price, so a forecast that is short on average gains a little: up to €3.9M a year from the bias alone. On 8–10 January 2026 the gap averaged −€72/MWh: the market had bought more than it used, so the forecast's 969 MW shortfall earned €4.9M. Halving the bias therefore barely changed the 2025 bill (€19.7M against €20.6M) and gave up part of the 2026 gain (−€18.0M against −€28.1M). When the system is short instead, the same shortfall costs.
+- **Limits:** a party this large would move the imbalance price, and a real portfolio's errors aren't the national ones. Fees and intraday trading are left out, and consumption is known only per hour.
+
 **Experiments on the model.** `python -m fi_power_weather.experiments` changes one thing at a time in this project's forecast and scores it on the same hours. Its numbers are in [`results/bias_experiments.csv`](results/bias_experiments.csv), and a test checks this table against it.
 
 | Experiment | 2025 MAE | 2025 bias | 2025 peak-hour MAE | 2026 MAE | 2026 bias | 2026 peak-hour MAE |
@@ -145,7 +165,7 @@ Both matter at once: in every temperature band the median price falls steadily a
 - **The risk is in cold, calm hours, and in their tail.** In 2024 to November 2026, below −10 °C with little wind, the median price was €148/MWh, one hour in ten was above €315/MWh, and the highest was €1,896/MWh. With the most wind, the same temperatures had a median of €81/MWh and a 90th percentile of €132/MWh. A short position on a cold, calm day is the expensive one.
 - **Wind is a candidate input for a price model, not a price forecast by itself.** The price association with wind is strongest when residual load is high. Fingrid's wind forecast misses by 423–438 MW on average (2025–2026), and in summer it may only be published at gate closure. A price model built on it would need its own out-of-sample test, which this project doesn't do.
 - **Don't value wind at the baseload price.** In 2025 wind earned 55 % of it: valuing a PPA or portfolio at the average price would overstate wind revenue by about 80 % (€40 against €22/MWh). The capture rate moves a lot from year to year (55 % → 65.5 %).
-- **When a forecast misses matters as much as how much.** A consumption forecast that is short has to buy the rest later in intraday or imbalance markets. This project's forecast is short most in windy, cheap hours, where that costs little, and was 969 MW short on 8–10 January 2026, where it costs a lot. Predicting the level instead of the change would have doubled the average shortfall (section 4). Pricing the error needs eSett imbalance prices, which aren't used here.
+- **A smaller forecast error means less money at stake, not a lower imbalance bill.** With one imbalance price for short and long, what an error costs depends on which way the whole system is out of balance. Priced at eSett's prices, every forecast here paid in 2025 and gained in 2026. The 969 MW shortfall on the cold days of January 2026 even earned money, because the market had bought more than it used. Accuracy shrinks the gross amounts and the day-to-day swings (section 4). Reducing the bill itself would take a view on the system's imbalance direction, which this project doesn't forecast.
 - **15-minute prices do differ within the hour.** Since October 2025 the most and least expensive quarters of an hour differ by €7.4/MWh at the median and €41.7/MWh at the 90th percentile, and by more than €10/MWh in 43 % of hours. That spread is what batteries and flexible load can earn by shifting within the hour.
 
 ## How the data is handled
@@ -166,6 +186,7 @@ py -3.12 -m venv .venv && . .venv/Scripts/activate    # Git Bash; Linux/macOS: p
 pip install -r requirements.lock && pip install --no-deps -e .   # the exact versions results/ was made with
 pytest && ruff check src tests
 python -m fi_power_weather.fetch_prices                # hourly and 15-minute day-ahead prices -> data/raw/ (not committed, see below)
+python -m fi_power_weather.fetch_imbalance             # 15-minute imbalance prices -> data/raw/ (optional, not committed)
 python -m fi_power_weather.analysis                    # figures -> docs/images/, numbers -> results/
 ```
 
@@ -180,12 +201,13 @@ The consumption, wind and temperature series are committed under `data/derived/`
 - **Finnish Meteorological Institute** station observations: [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence). They are processed in [fmi-weather-lakehouse](https://github.com/MedalKing/fmi-weather-lakehouse), and hourly means by region are in `data/derived/`.
 - **Open-Meteo** archived forecasts ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), ECMWF IFS 0.25°): [CC BY 4.0](https://open-meteo.com/en/licence), weather data by [Open-Meteo.com](https://open-meteo.com), from ECMWF open data (CC BY 4.0). Open-Meteo's free API is for non-commercial use, which this project is. Hourly means over 14 towns are in `data/derived/`.
 - **Day-ahead prices** for the Finnish bidding zone (EUR/MWh, VAT 0): Nord Pool owns this data. They are fetched from the [sahkotin.fi](https://sahkotin.fi) API, which republishes them and allows its free API for non-commercial use; this project is non-commercial and makes about a dozen requests per run. The prices themselves are never stored in this repository. Only aggregated statistics derived from them are in `results/` and the figures: yearly means, medians over bins of at least 50 hours, shares of negative hours and the error splits. They can't be turned back into hourly prices.
+- **Imbalance prices** for Finland (EUR/MWh, 15 minutes, from 2025) and their difference from the day-ahead price: [eSett Open Data](https://opendata.esett.com), EXP14 single balance prices. eSett's terms say the data is public for everyone and needs no authorization, but name no licence, so the prices aren't stored here either. Only the sums and means in `results.json` and section 4 are, plus the one extreme hour quoted there. Hours without all four quarter-hours (2 in 2025) are skipped.
 
 **What each licence covers:**
 - **Code** (`src/`, `tests/`): [MIT](LICENSE).
 - **Data** in `data/derived/`: CC BY 4.0 from Fingrid, FMI and Open-Meteo, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
 - **Figures and results from Fingrid, FMI and Open-Meteo data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
-- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, `wind-value-residual-load.png`, the market statistics, the price statistics and the error split by price in `results/results.json`): not under CC BY 4.0; the underlying prices belong to Nord Pool, which each figure names as the source.
+- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, `wind-value-residual-load.png`, the market statistics, the price statistics, the error split by price and the imbalance costs in `results/results.json`): not under CC BY 4.0; the underlying prices belong to Nord Pool, which each figure names as the source. The imbalance costs also use eSett's imbalance prices.
 - Each figure carries a source line.
 
 ## How this was built

@@ -312,6 +312,91 @@ def bias_profile(df, preds):
     return out
 
 
+def level_model(df, preds):
+    """Test-period predictions of the earlier model, which predicts the level instead of the
+    change (temperature forecast + wind forecast, gradient boosting), on the hours of preds."""
+    test, observed = forecast.features(df, "forecast"), forecast.features(df, "actual")
+    num = forecast.numeric("forecast", "forecast")
+    return {period: forecast._fit_predict(observed, forecast.TRAIN[1], test.loc[p.index], True, num,
+                                          predict_change=False)["gradient boosting"]
+            for period, p in preds.items()}
+
+
+IMBALANCE_MODELS = {  # README name: column in preds
+    "this project's forecast": GBM_FC_WIND,
+    "the earlier model (predicts the level)": "level",
+    "Fingrid's forecast": "Fingrid's forecast",
+    "same hour two days earlier": "same hour two days earlier",
+    "observed temperature + observed wind": GBM_OBS_OBS,
+}
+PEAK_DAYS = ("2026-01-08", "2026-01-10")  # Finnish calendar days, inclusive
+
+
+def _meur(x):
+    return round(float(x) / 1e6, 2)
+
+
+def imbalance_cost(df, preds, imb, level=None):
+    """What each forecast's error would have cost in the imbalance settlement.
+
+    A party that buys its forecast F in the day-ahead market and consumes A settles A - F
+    at the imbalance price, so against a perfect forecast it pays (A - F) x (imbalance price
+    - day-ahead price) more: the spread. Since November 2021 the price is the same for being
+    short or long. Each hour's error is applied to its four quarter-hours, whose own prices
+    are used; consumption is only known per hour here. Positive is a cost, negative a gain.
+    eSett's fees are left out, and prices are taken as given: a party this large would move
+    them. "gross" sums the hourly amounts without sign, the money at stake."""
+    spread = imb["imbalance_minus_dayahead_eur_mwh"]
+    hourly = spread.groupby(spread.index.floor("h")).agg(["mean", "count"])
+    out = {}
+    for period, p in preds.items():
+        p = p.assign(level=level[period]) if level is not None else p
+        h = hourly.reindex(p.index)
+        ok = h["count"] == 4
+        p, s = p[ok], h.loc[ok, "mean"]
+        loc = p.index.tz_convert(forecast.TZ)
+        day, month = loc.normalize().tz_localize(None), loc.month
+        peak = (day >= PEAK_DAYS[0]) & (day <= PEAK_DAYS[1])
+        wind_q = pd.qcut(df.loc[p.index, "wind_mw"], 4, labels=["calmest quarter", "2nd", "3rd", "windiest quarter"])
+        price_b = pd.cut(df.loc[p.index, "price_eur_mwh"], [-np.inf, 0, 10, 50, 100, np.inf],
+                         labels=["below 0", "0-10", "10-50", "50-100", "above 100"])
+        res = {"hours": int(ok.sum()), "hours_without_four_quarters": int((~ok).sum()),
+               "spread_mean_eur_mwh": round(float(s.mean()), 2),
+               "spread_mean_abs_eur_mwh": round(float(s.abs().mean()), 1),
+               "spread_mean_by_observed_wind_quartile": s.groupby(wind_q, observed=False).mean().round(1).to_dict(),
+               "spread_mean_by_observed_price_eur_mwh": s.groupby(price_b, observed=False).mean().round(1).to_dict(),
+               "quarters_with_abs_spread_above_1000": int((spread[(spread.index >= p.index[0]) & (spread.index <= p.index[-1])].abs() > 1000).sum()),
+               "models": {}}
+        if peak.any():
+            res["spread_mean_8_10_january_eur_mwh"] = round(float(s[peak].mean()), 1)
+        for name, col in IMBALANCE_MODELS.items():
+            if col not in p:
+                continue
+            short = p["actual"] - p[col]  # MW short, which is MWh in an hour
+            cost = short * s
+            daily, monthly = cost.groupby(day).sum(), cost.groupby(month).sum()
+            worst = cost.idxmax()
+            res["models"][name] = {
+                "net_meur": _meur(cost.sum()),
+                "net_eur_per_mwh_consumed": round(float(cost.sum() / p["actual"].sum()), 2),
+                "gross_meur": _meur(cost.abs().sum()),
+                "months_with_net_cost": f"{int((monthly > 0).sum())} of {len(monthly)}",
+                "daily_sd_keur": round(float(daily.std()) / 1e3, 0),
+                "net_when_short_meur": _meur(cost[short > 0].sum()),
+                "net_when_long_meur": _meur(cost[short < 0].sum()),
+                "net_with_spread_clipped_to_500_meur": _meur((short * s.clip(-500, 500)).sum()),
+                "net_from_mean_shortfall_x_mean_spread_meur": _meur(len(s) * short.mean() * s.mean()),
+                "net_by_observed_wind_quartile_meur": (cost.groupby(wind_q, observed=False).sum() / 1e6).round(2).to_dict(),
+                "net_by_observed_price_eur_mwh_meur": (cost.groupby(price_b, observed=False).sum() / 1e6).round(2).to_dict(),
+                "corr_shortfall_spread": round(float(short.corr(s)), 2),
+                "worst_hour": {"ts_utc": str(worst), "meur": _meur(cost[worst]), "short_mw": round(float(short[worst]), 0),
+                               "spread_eur_mwh": round(float(s[worst]), 0)},
+                **({"net_8_10_january_meur": _meur(cost[peak].sum())} if peak.any() else {}),
+            }
+        out[period] = res
+    return out
+
+
 def temperature_forecast_error(df):
     """Error of each temperature-forecast input against the observed station mean over the test
     periods (mean absolute error and mean, °C), and per month for the input the table uses."""
@@ -330,6 +415,7 @@ def main():
     IMG.mkdir(parents=True, exist_ok=True); RES.mkdir(exist_ok=True)
     df = data.hourly()
     scores, preds = forecast.evaluate(df, monthly=True)
+    imb = data.imbalance_quarters()
     results = {
         "coverage": {"first_hour_utc": str(df.index[0]), "last_hour_utc": str(df.index[-1]),
                      "missing_hours": df.isna().sum().astype(int).to_dict(),
@@ -344,6 +430,7 @@ def main():
         "forecast_scores": scores.round(2).to_dict(orient="records"),
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
         "forecast_bias": bias_profile(df, preds),
+        "imbalance_cost": imbalance_cost(df, preds, imb, level_model(df, preds)) if imb is not None else None,
     }
     (RES / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     scores.round(2).to_csv(RES / "forecast_scores.csv", index=False)
