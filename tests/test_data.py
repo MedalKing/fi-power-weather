@@ -129,3 +129,14 @@ def test_fingrid_get_retries_truncated_json(monkeypatch):
     monkeypatch.setattr(fetch_fingrid.time, "sleep", lambda s: None)
     assert fetch_fingrid.get("https://example.invalid", "k", tries=3) == {"data": []}
     assert len(calls) == 2
+
+
+def test_town_mean_averages_towns_and_drops_incomplete_hours():
+    from fi_power_weather import fetch_weather_forecast as fw
+
+    def loc(vals):
+        return {"hourly": {"time": ["2025-01-01T00:00", "2025-01-01T01:00"],
+                           **{src: list(vals) for src in fw.COLS}}}
+
+    rows = fw.town_mean([loc([1.0, 2.0]), loc([3.0, None])])
+    assert rows == [["2025-01-01T00:00:00Z", 2.0, 2.0, 2.0]]

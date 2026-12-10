@@ -10,9 +10,11 @@ stand-ins:
   so this is an upper bound on what a real weather forecast gives.
 - ``naive``: the temperature 48 h earlier, a forecast anyone has at noon D-1.
 - ``none``: no temperature input at all.
-
-Real weather forecasts land between ``naive`` and ``actual``, closer to ``actual``
-for the next day.
+- ``forecast_day1`` / ``forecast_day2``: the observed temperature plus the error of an
+  archived ECMWF forecast made about one / two days before the hour (see
+  fetch_weather_forecast). A forecast made at 12:00 on D-1 is between one and two days
+  old for the hours of D, so its error lies between these two. The model is trained on
+  observed temperature and fed the forecast only when predicting, as a deployed model is.
 
 Wind can be added as Fingrid's own day-ahead wind power forecast (dataset 246).
 Fingrid says it is made at 12:00 EET on D-1: 12:00 Finnish time in winter and,
@@ -52,6 +54,7 @@ def check_hourly_index(index):
 
 
 TEMP_COLS = ["temp", "hdd", "temp_24h_lag48"]
+TEMP_FORECASTS = {"forecast_day1": "om_temp_day1_c", "forecast_day2": "om_temp_day2_c"}
 WIND_COLS = {"forecast": ("wind_fc", "wind_forecast_mw"), "observed": ("wind_obs", "wind_mw")}
 VARIANTS = {  # name: (temperature stand-in, wind input: None, "forecast" or "observed")
     "no temperature": ("none", None),
@@ -60,6 +63,10 @@ VARIANTS = {  # name: (temperature stand-in, wind input: None, "forecast" or "ob
     "naive temperature + wind forecast": ("naive", "forecast"),
     "observed temperature + wind forecast": ("actual", "forecast"),
     "observed temperature + observed wind": ("actual", "observed"),
+    "temperature forecast, 1 day old": ("forecast_day1", None),
+    "temperature forecast, 2 days old": ("forecast_day2", None),
+    "temperature forecast, 1 day old + wind forecast": ("forecast_day1", "forecast"),
+    "temperature forecast, 2 days old + wind forecast": ("forecast_day2", "forecast"),
 }
 
 
@@ -72,9 +79,14 @@ def features(df, temp="actual"):
     c = df["consumption_mw"]
     local = df.index.tz_convert(TZ)
     fi_holidays = holidays.Finland(years=range(local.year.min() - 1, local.year.max() + 2))
-    if temp not in ("actual", "naive", "none"):
+    if temp not in ("actual", "naive", "none", *TEMP_FORECASTS):
         raise ValueError(f"unknown temperature stand-in {temp!r}")
-    t = df["temp_south_c"] if temp == "actual" else df["temp_south_c"].shift(48)
+    if temp in TEMP_FORECASTS:
+        # Forecast error (older run - newest run, a town mean) added to the station mean.
+        src = TEMP_FORECASTS[temp]
+        t = df["temp_south_c"] + (df[src] - df["om_temp_c"]) if src in df else pd.Series(np.nan, index=df.index)
+    else:
+        t = df["temp_south_c"] if temp == "actual" else df["temp_south_c"].shift(48)
     out = pd.DataFrame(index=df.index)
     out["lag168"] = c.shift(168)
     out["lag48"] = c.shift(48)
@@ -152,8 +164,9 @@ def _chunks(test, monthly):
 
 
 def _fit_predict(X, train_end, test, monthly, num=None):
-    """Fit on TRAIN[0]..train_end and predict test; with monthly=True, refit at each month
-    start on everything known at noon on the day before the month's first day."""
+    """Fit on X from TRAIN[0]..train_end and predict test; with monthly=True, refit at each month
+    start on everything known at noon on the day before the month's first day. X and test may
+    come from different features() calls (trained on observed temperature, tested on a forecast)."""
     num = NUM if num is None else num
     cols = num + CAT
     out = {name: [] for name in models(num)}
@@ -178,8 +191,10 @@ def evaluate(df, monthly=True, variants=None):
     monthly=False trains once on 2017-2024; monthly=True refits at the start of every
     test month, the way a model in use would be kept up to date."""
     variants = VARIANTS if variants is None else variants
-    variants = {k: v for k, v in variants.items() if v[1] is None or WIND_COLS[v[1]][1] in df}  # skip absent inputs
+    variants = {k: v for k, v in variants.items()  # skip variants whose inputs are absent
+                if (v[1] is None or WIND_COLS[v[1]][1] in df) and (v[0] not in TEMP_FORECASTS or TEMP_FORECASTS[v[0]] in df)}
     X = {name: features(df, temp) for name, (temp, _) in variants.items()}
+    observed = features(df, "actual")  # forecast variants train on observed temperature
     nums = {name: numeric(temp, wind) for name, (temp, wind) in variants.items()}
     baselines = {k: v for k, v in BASELINES.items() if k != "Fingrid's forecast" or "consumption_forecast_mw" in df}
     rows, preds = [], {}
@@ -193,7 +208,8 @@ def evaluate(df, monthly=True, variants=None):
         for b, yhat in p.items():
             rows.append({"period": period, "model": b, "inputs": "-", **metrics(y, yhat)})
         for name, x in X.items():
-            fitted = _fit_predict(x, TRAIN[1], x.loc[ok], monthly, nums[name])
+            train_x = observed if variants[name][0] in TEMP_FORECASTS else x
+            fitted = _fit_predict(train_x, TRAIN[1], x.loc[ok], monthly, nums[name])
             for model, yhat in fitted.items():
                 rows.append({"period": period, "model": model, "inputs": name, **metrics(y, yhat)})
                 p[f"{model}, {name}"] = yhat

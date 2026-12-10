@@ -198,6 +198,17 @@ def bias_profile(df, preds):
     return out
 
 
+def temperature_forecast_error(df):
+    """Mean absolute error of the archived temperature forecasts (town mean) against the newest
+    forecast, over the test periods. It leaves out the newest forecast's own error, so the error
+    against observations is somewhat larger."""
+    h = df.dropna(subset=["om_temp_c", "om_temp_day1_c", "om_temp_day2_c"])
+    h = h[h.index >= pd.Timestamp(forecast.TESTS["2025"][0], tz=forecast.TZ)]
+    return {"hours": int(len(h)),
+            **{f"mae_{d}_c": round(float((h[f"om_temp_{d}_c"] - h.om_temp_c).abs().mean()), 2) for d in ("day1", "day2")},
+            "mae_newest_forecast_vs_station_mean_c": round(float((h.om_temp_c - h.temp_south_c).abs().mean()), 2)}
+
+
 def main():
     IMG.mkdir(parents=True, exist_ok=True); RES.mkdir(exist_ok=True)
     df = data.hourly()
@@ -211,6 +222,7 @@ def main():
         "heating_curve": heating_curve(df, IMG / "heating-curve.png"),
         "price_by_temperature_and_wind": price_grid(df, IMG / "price-temperature-wind.png"),
         "yearly": yearly(df, IMG / "yearly-wind-negative-prices.png"),
+        "temperature_forecast_error": temperature_forecast_error(df) if "om_temp_c" in df else None,
         "forecast_scores": scores.round(2).to_dict(orient="records"),
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
         "forecast_bias": bias_profile(df, preds),

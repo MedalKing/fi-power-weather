@@ -160,3 +160,37 @@ def test_metrics_do_not_depend_on_row_order():
     idx = pd.date_range("2024-01-01 20:00", periods=4, freq="h", tz="UTC")
     y, yhat = pd.Series([200.0, 100.0, 150.0, 100.0], index=idx), pd.Series([205.0, 150.0, 150.0, 70.0], index=idx)
     assert forecast.metrics(y, yhat) == forecast.metrics(y.iloc[::-1], yhat)
+
+
+def test_temperature_forecast_adds_the_forecast_error_to_the_observed_temperature():
+    df = _frame(hours=24 * 5).assign(om_temp_c=1.0, om_temp_day1_c=3.0, om_temp_day2_c=-1.0)
+    obs = forecast.features(df, "actual")
+    assert np.allclose(forecast.features(df, "forecast_day1")["temp"], obs["temp"] + 2.0)
+    assert np.allclose(forecast.features(df, "forecast_day2")["temp"], obs["temp"] - 2.0)
+    # the 48-hour lag of temperature is observed, so it is the same for every stand-in
+    pd.testing.assert_series_equal(forecast.features(df, "forecast_day1")["temp_24h_lag48"], obs["temp_24h_lag48"])
+    assert forecast.features(_frame(hours=24), "forecast_day1")["temp"].isna().all()  # no forecast file
+
+
+def test_temperature_forecast_variants_train_on_observed_and_predict_on_forecast(monkeypatch):
+    df = _frame(hours=24 * 80, start="2024-11-01").assign(om_temp_c=0.0, om_temp_day1_c=0.0, om_temp_day2_c=0.0)
+    test_hours = df.index >= "2024-12-31 22:00"
+    df.loc[test_hours, "om_temp_day1_c"] = 10.0  # forecast 10 degrees too warm in the test period only
+    df.loc[~test_hours, ["om_temp_c", "om_temp_day1_c", "om_temp_day2_c"]] = np.nan  # archive starts with the test
+    seen = {}
+
+    class Rec(_Recorder):
+        def fit(self, X, y):
+            seen["train_temp"] = X["temp"].copy()
+            return self
+
+        def predict(self, X):
+            seen["test_temp"] = X["temp"].copy()
+            return np.zeros(len(X))
+
+    monkeypatch.setattr(forecast, "TRAIN", ("2024-11-01", "2024-12-31"))
+    monkeypatch.setattr(forecast, "TESTS", {"jan": ("2025-01-01", "2025-01-15")})
+    monkeypatch.setattr(forecast, "models", lambda num=None: {"rec": Rec()})
+    forecast.evaluate(df, monthly=False, variants={"fc": ("forecast_day1", None)})
+    assert seen["train_temp"].notna().all() and len(seen["train_temp"]) > 24 * 40  # trained on observed temperature
+    assert np.allclose(seen["test_temp"], df.loc[seen["test_temp"].index, "temp_south_c"] + 10.0)

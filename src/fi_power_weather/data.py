@@ -12,6 +12,7 @@ FINGRID = {"consumption_mw": "fingrid_124_consumption_mw.csv.gz", "wind_mw": "fi
            "consumption_forecast_mw": "fingrid_165_consumption_forecast_mw.csv.gz",
            "wind_forecast_mw": "fingrid_246_wind_forecast_mw.csv.gz"}
 OPTIONAL = {"consumption_forecast_mw", "wind_forecast_mw"}
+OPENMETEO = "openmeteo_temp_south.csv.gz"
 
 
 def _read(path, cols):
@@ -36,6 +37,8 @@ def hourly(raw=RAW, derived=DERIVED):
         _read(Path(raw) / "fi_dayahead_prices.csv", ["price_eur_mwh"]),
         _read(Path(derived) / "fmi_hourly_temperature.csv.gz", ["temp_south_c", "temp_all_c"]),
     ]
+    if (Path(derived) / OPENMETEO).exists():  # archived temperature forecasts, 2024-12 on (optional)
+        parts.append(_read(Path(derived) / OPENMETEO, ["om_temp_c", "om_temp_day1_c", "om_temp_day2_c"]))
     idx = pd.date_range(START, END, freq="h", tz="UTC")
     df = pd.concat([p.reindex(idx) for p in parts], axis=1)
     df.index.name = "ts_utc"

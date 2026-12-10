@@ -9,7 +9,10 @@
       "wind_forecast_mw": 8494,
       "price_eur_mwh": 0,
       "temp_south_c": 0,
-      "temp_all_c": 0
+      "temp_all_c": 0,
+      "om_temp_c": 78168,
+      "om_temp_day1_c": 78168,
+      "om_temp_day2_c": 78168
     },
     "fingrid_quality": {
       "consumption_mw": {
@@ -219,6 +222,12 @@
       "consumption_gw": 9.99
     }
   },
+  "temperature_forecast_error": {
+    "hours": 16778,
+    "mae_day1_c": 0.43,
+    "mae_day2_c": 0.55,
+    "mae_newest_forecast_vs_station_mean_c": 0.62
+  },
   "forecast_scores": [
     {
       "period": "2025",
@@ -386,6 +395,94 @@
       "n_hours": 8760
     },
     {
+      "period": "2025",
+      "model": "linear",
+      "inputs": "temperature forecast, 1 day old",
+      "mae_mw": 368.08,
+      "rmse_mw": 471.68,
+      "mape_pct": 3.77,
+      "bias_mw": -129.78,
+      "peak_hour_mae_mw": 460.85,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 1 day old",
+      "mae_mw": 348.91,
+      "rmse_mw": 448.83,
+      "mape_pct": 3.55,
+      "bias_mw": -138.49,
+      "peak_hour_mae_mw": 423.5,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "linear",
+      "inputs": "temperature forecast, 2 days old",
+      "mae_mw": 369.73,
+      "rmse_mw": 474.37,
+      "mape_pct": 3.78,
+      "bias_mw": -129.23,
+      "peak_hour_mae_mw": 461.41,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 2 days old",
+      "mae_mw": 350.0,
+      "rmse_mw": 452.07,
+      "mape_pct": 3.56,
+      "bias_mw": -138.64,
+      "peak_hour_mae_mw": 424.7,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "linear",
+      "inputs": "temperature forecast, 1 day old + wind forecast",
+      "mae_mw": 332.83,
+      "rmse_mw": 426.57,
+      "mape_pct": 3.42,
+      "bias_mw": -65.04,
+      "peak_hour_mae_mw": 397.3,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 1 day old + wind forecast",
+      "mae_mw": 307.1,
+      "rmse_mw": 391.86,
+      "mape_pct": 3.14,
+      "bias_mw": -83.21,
+      "peak_hour_mae_mw": 365.16,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "linear",
+      "inputs": "temperature forecast, 2 days old + wind forecast",
+      "mae_mw": 335.39,
+      "rmse_mw": 429.7,
+      "mape_pct": 3.45,
+      "bias_mw": -64.52,
+      "peak_hour_mae_mw": 397.8,
+      "n_hours": 8760
+    },
+    {
+      "period": "2025",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 2 days old + wind forecast",
+      "mae_mw": 308.85,
+      "rmse_mw": 395.36,
+      "mape_pct": 3.16,
+      "bias_mw": -83.74,
+      "peak_hour_mae_mw": 366.96,
+      "n_hours": 8760
+    },
+    {
       "period": "2026 Jan-Nov",
       "model": "same hour last week",
       "inputs": "-",
@@ -548,6 +645,94 @@
       "mape_pct": 3.24,
       "bias_mw": -120.82,
       "peak_hour_mae_mw": 399.62,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "inputs": "temperature forecast, 1 day old",
+      "mae_mw": 450.43,
+      "rmse_mw": 575.92,
+      "mape_pct": 4.46,
+      "bias_mw": -184.13,
+      "peak_hour_mae_mw": 554.81,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 1 day old",
+      "mae_mw": 432.94,
+      "rmse_mw": 567.29,
+      "mape_pct": 4.2,
+      "bias_mw": -230.39,
+      "peak_hour_mae_mw": 527.26,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "inputs": "temperature forecast, 2 days old",
+      "mae_mw": 449.43,
+      "rmse_mw": 574.97,
+      "mape_pct": 4.46,
+      "bias_mw": -183.71,
+      "peak_hour_mae_mw": 556.64,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 2 days old",
+      "mae_mw": 432.49,
+      "rmse_mw": 566.08,
+      "mape_pct": 4.19,
+      "bias_mw": -229.0,
+      "peak_hour_mae_mw": 529.46,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "inputs": "temperature forecast, 1 day old + wind forecast",
+      "mae_mw": 384.86,
+      "rmse_mw": 498.49,
+      "mape_pct": 3.83,
+      "bias_mw": -90.17,
+      "peak_hour_mae_mw": 460.68,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 1 day old + wind forecast",
+      "mae_mw": 342.26,
+      "rmse_mw": 455.02,
+      "mape_pct": 3.34,
+      "bias_mw": -139.39,
+      "peak_hour_mae_mw": 411.06,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "linear",
+      "inputs": "temperature forecast, 2 days old + wind forecast",
+      "mae_mw": 383.72,
+      "rmse_mw": 497.51,
+      "mape_pct": 3.82,
+      "bias_mw": -89.73,
+      "peak_hour_mae_mw": 462.59,
+      "n_hours": 8016
+    },
+    {
+      "period": "2026 Jan-Nov",
+      "model": "gradient boosting",
+      "inputs": "temperature forecast, 2 days old + wind forecast",
+      "mae_mw": 341.59,
+      "rmse_mw": 453.35,
+      "mape_pct": 3.33,
+      "bias_mw": -138.07,
+      "peak_hour_mae_mw": 415.42,
       "n_hours": 8016
     }
   ],

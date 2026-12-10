@@ -14,6 +14,14 @@ period,model,inputs,mae_mw,rmse_mw,mape_pct,bias_mw,peak_hour_mae_mw,n_hours
 2025,gradient boosting,observed temperature + wind forecast,306.54,388.55,3.14,-86.68,359.61,8760
 2025,linear,observed temperature + observed wind,331.03,422.06,3.41,-73.1,391.39,8760
 2025,gradient boosting,observed temperature + observed wind,307.37,389.33,3.15,-89.46,351.46,8760
+2025,linear,"temperature forecast, 1 day old",368.08,471.68,3.77,-129.78,460.85,8760
+2025,gradient boosting,"temperature forecast, 1 day old",348.91,448.83,3.55,-138.49,423.5,8760
+2025,linear,"temperature forecast, 2 days old",369.73,474.37,3.78,-129.23,461.41,8760
+2025,gradient boosting,"temperature forecast, 2 days old",350.0,452.07,3.56,-138.64,424.7,8760
+2025,linear,"temperature forecast, 1 day old + wind forecast",332.83,426.57,3.42,-65.04,397.3,8760
+2025,gradient boosting,"temperature forecast, 1 day old + wind forecast",307.1,391.86,3.14,-83.21,365.16,8760
+2025,linear,"temperature forecast, 2 days old + wind forecast",335.39,429.7,3.45,-64.52,397.8,8760
+2025,gradient boosting,"temperature forecast, 2 days old + wind forecast",308.85,395.36,3.16,-83.74,366.96,8760
 2026 Jan-Nov,same hour last week,-,681.22,917.85,6.59,-9.46,709.92,8016
 2026 Jan-Nov,same hour two days earlier,-,571.19,755.2,5.7,6.7,630.39,8016
 2026 Jan-Nov,Fingrid's forecast,-,326.75,427.97,3.25,-51.53,410.47,8016
@@ -29,3 +37,11 @@ period,model,inputs,mae_mw,rmse_mw,mape_pct,bias_mw,peak_hour_mae_mw,n_hours
 2026 Jan-Nov,gradient boosting,observed temperature + wind forecast,336.67,444.82,3.3,-132.47,407.16,8016
 2026 Jan-Nov,linear,observed temperature + observed wind,378.36,485.5,3.79,-81.68,454.16,8016
 2026 Jan-Nov,gradient boosting,observed temperature + observed wind,330.69,436.4,3.24,-120.82,399.62,8016
+2026 Jan-Nov,linear,"temperature forecast, 1 day old",450.43,575.92,4.46,-184.13,554.81,8016
+2026 Jan-Nov,gradient boosting,"temperature forecast, 1 day old",432.94,567.29,4.2,-230.39,527.26,8016
+2026 Jan-Nov,linear,"temperature forecast, 2 days old",449.43,574.97,4.46,-183.71,556.64,8016
+2026 Jan-Nov,gradient boosting,"temperature forecast, 2 days old",432.49,566.08,4.19,-229.0,529.46,8016
+2026 Jan-Nov,linear,"temperature forecast, 1 day old + wind forecast",384.86,498.49,3.83,-90.17,460.68,8016
+2026 Jan-Nov,gradient boosting,"temperature forecast, 1 day old + wind forecast",342.26,455.02,3.34,-139.39,411.06,8016
+2026 Jan-Nov,linear,"temperature forecast, 2 days old + wind forecast",383.72,497.51,3.82,-89.73,462.59,8016
+2026 Jan-Nov,gradient boosting,"temperature forecast, 2 days old + wind forecast",341.59,453.35,3.33,-138.07,415.42,8016
