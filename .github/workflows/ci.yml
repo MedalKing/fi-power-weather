@@ -1,15 +1,25 @@
+# Runs on ci-runner-01 (self-hosted, a fresh runner container per job). Private repo only:
+# before the repo goes public, switch runs-on back to ubuntu-latest (see #16).
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to a PR cancels its older run, so stale runs don't hold the runner.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.lock
-      - run: pip install -r requirements.lock && pip install --no-deps -e .
-      - run: ruff check src tests
-      - run: pytest -q
+      - run: .github/ci-run.sh sh -c 'ruff check src tests && pytest -q'
