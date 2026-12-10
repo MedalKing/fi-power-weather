@@ -114,25 +114,27 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
   - **It isn't a cap on the model either:** its highest forecast for 2026 was 14,130 MW, well below the highest hour it was trained on (14,996 MW). It simply expected less consumption at those temperatures than there was.
   - **Consumption at a given temperature had grown:** section 1 shows the temperature-adjusted level of 2025 above every training year. A model trained mostly on lower years expects too little at the same temperature, which fits the under-forecast in 2026.
 
-**Experiments on the bias.** `python -m fi_power_weather.experiments` changes one thing at a time in the realistic model (two-day-old temperature forecast and wind forecast), scored on the same hours ([`results/bias_experiments.csv`](results/bias_experiments.csv)):
+**Experiments on the bias.** `python -m fi_power_weather.experiments` changes one thing at a time in the model with forecast inputs (temperature forecast and wind forecast), scored on the same hours. Its numbers are in [`results/bias_experiments.csv`](results/bias_experiments.csv), not in `results.json`. The wind forecast may only be published at gate closure in summer, so this model fits a forecast made then, not at noon.
 
 | Experiment | 2025 MAE | 2025 bias | 2025 peak-hour MAE | 2026 MAE | 2026 bias | 2026 peak-hour MAE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| as in the table above | 309 | −84 | 367 | 342 | −138 | 415 |
-| **predict the change from the last known day** | 307 | **−38** | **354** | 342 | **−64** | **399** |
-| … and no day-of-year inputs | 312 | −24 | 356 | 358 | −62 | 410 |
-| flags for a holiday 48 h and 168 h earlier | 308 | −78 | 360 | 342 | −135 | 411 |
-| heating degrees from 13 °C instead of 17 °C | 310 | −83 | 365 | 343 | −139 | 414 |
-| heating degrees from 5, 13 and 17 °C | 311 | −85 | 369 | 341 | −137 | 411 |
-| drop temperature hours with fewer than 80 stations | 306 | −78 | 364 | 342 | −138 | 415 |
+| as in the table above (temperature forecast + wind forecast) | 315 | −90 | 372 | 339 | −134 | 411 |
+| **predict the change from the last known day** | 308 | −42 | 354 | 343 | −61 | 402 |
+| … and no day-of-year inputs | 310 | −29 | 354 | 356 | −62 | 407 |
+| … and flags for a holiday 48 h and 168 h earlier | 308 | −42 | 356 | 343 | −59 | 399 |
+| flags for a holiday 48 h and 168 h earlier | 313 | −85 | 364 | 339 | −130 | 405 |
+| heating degrees from 13 °C instead of 17 °C | 316 | −89 | 371 | 340 | −135 | 412 |
+| heating degrees from 5, 13 and 17 °C | 317 | −91 | 374 | 338 | −132 | 407 |
+| drop temperature hours with fewer than 80 stations | 311 | −84 | 368 | 339 | −134 | 410 |
 
-- **Predicting the change helps:** the model learns consumption minus the mean of the 24 hours ending 48 hours earlier, with the lags relative to that mean too. This halves the bias in both years and improves the peak hour by 13–16 MW, with the same MAE. It held with three other random seeds (bias −39 to −41 MW in 2025 and −61 to −66 MW in 2026). A model that predicts the level is pulled toward the older, lower years; one that predicts the change follows the recent level.
-- **Dropping the day-of-year inputs as well** removes a little more bias but costs 16 MW of MAE in 2026.
-- **The rest is noise:** rerunning the same model with other random seeds moves MAE by up to 3 MW, and the other experiments change it by less than that. Gradient boosting finds its own temperature thresholds, so the heating-degree base hardly matters. Only 33 hours in the whole data have fewer than 80 stations, and none in the test periods.
+- **Noise first:** gradient boosting holds out a random part of the training data to decide when to stop, so the same model with three other random seeds moves MAE by up to 5 MW (bias by up to 5 MW). Differences smaller than that mean nothing.
+- **Predicting the change halves the bias:** the model learns consumption minus the mean of the 24 hours ending 48 hours earlier, with the lags relative to that mean too. Over the four seeds the bias is −42 to −45 MW in 2025 (against −86 to −90 MW) and −58 to −62 MW in 2026 (against −134 to −138 MW), and the peak-hour error improves. MAE is 4–6 MW better in 2025 and 2–3 MW worse in 2026, close to the noise. A model that predicts the level is pulled toward the older, lower years; one that predicts the change follows the recent level.
+- **Dropping the day-of-year inputs as well** removes a little more bias but costs 13 MW of MAE in 2026.
+- **The rest is within the noise:** the holiday flags, other heating-degree bases and the station minimum. Gradient boosting finds its own temperature thresholds, so the heating-degree base hardly matters. Only 33 hours in the whole data have fewer than 80 stations, none in the test periods, so that row only shows how much a small change to the training data moves the result.
 - **Not tried:** temperatures as anomalies per station, or weighted by population. Both need a new export from the lakehouse. The station network grew from about 99 to 106 stations south of 64° N in 2016–2020, which could shift the mean slightly.
 - **Price:** the error split by price above is diagnosis only, to size the demand that follows price. Prices aren't known at noon on D−1, so they can't be an input.
 
-`results.json` saves the numbers in this section. A test checks the table against `results/forecast_scores.csv`.
+`results.json` saves the other numbers in this section. A test checks the table against `results/forecast_scores.csv`.
 
 ## How the data is handled
 

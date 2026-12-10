@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
 from fi_power_weather import experiments, forecast
 
@@ -20,15 +23,18 @@ def test_relative_target_adds_the_recent_level_back(monkeypatch):
 
 
 def test_readme_experiment_table_matches_results():
-    from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     csv = root / "results" / "bias_experiments.csv"
     if not csv.exists():
-        return
+        pytest.skip("no results")
     r = pd.read_csv(csv)
     r = r[r.seed == 0].set_index(["period", "experiment"])
-    text = (root / "README.md").read_text(encoding="utf-8")
-    base = r.loc[("2025", "baseline")]
-    rel = r.loc[("2026 Jan-Nov", "relative target")]
-    assert f"| as in the table above | {base.mae_mw:.0f} | −{-base.bias_mw:.0f} | {base.peak_hour_mae_mw:.0f} |" in text
-    assert f"| {rel.mae_mw:.0f} | **−{-rel.bias_mw:.0f}** |" in text
+    lines = (root / "README.md").read_text(encoding="utf-8").splitlines()
+
+    def fmt(x):
+        return f"{x:.0f}".replace("-", "−")
+
+    assert set(experiments.README_LABELS) == set(r.index.get_level_values(1))
+    for name, label in experiments.README_LABELS.items():
+        cells = [fmt(r.loc[(p, name), c]) for p in ("2025", "2026 Jan-Nov") for c in ("mae_mw", "bias_mw", "peak_hour_mae_mw")]
+        assert f"| {label} | " + " | ".join(cells) + " |" in lines, name
