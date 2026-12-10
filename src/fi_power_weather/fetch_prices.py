@@ -2,7 +2,9 @@
 
 Source: sahkotin.fi API, which republishes Nord Pool day-ahead prices for the
 Finnish bidding zone. Nord Pool owns the price data, so it is not committed to
-this repository; run this script to fetch it. Since 1.10.2025 the day-ahead
+this repository; run this script to fetch it. sahkotin.fi allows its free API for
+non-commercial use only, and asks that it is not loaded unnecessarily: the script
+makes one request per year. Since 1.10.2025 the day-ahead
 market has 15-minute products; the API returns hourly means.
 """
 import csv
