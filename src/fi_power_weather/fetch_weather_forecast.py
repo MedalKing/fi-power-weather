@@ -9,12 +9,12 @@ ECMWF IFS (0.25 deg) 2 m temperature from Open-Meteo's Previous Runs API:
 - ``temperature_2m_previous_day2``: from runs about 48 h before the hour (lead about 48-54 h).
 
 A forecast for D made at 12:00 on D-1 comes from the 00 UTC run of D-1, with lead times of
-about 22-46 h, so day 1 is slightly too fresh and day 2 slightly too old; the real error lies
-between them.
+about 22-46 h. Day 2 uses runs that were all out before then, so it is usable (if a little
+old). Day 1 uses, for most hours of D, runs made after noon on D-1, so it is optimistic.
 
-The towns are not the FMI stations behind ``temp_south_c``, so the forecasts are not used
-directly. forecast.features adds the forecast's error, (previous run - newest run) averaged
-over the towns, to the observed station mean. The result is committed as
+The towns are not the FMI stations behind ``temp_south_c``; forecast.station_correction
+corrects the forecast toward the station mean using past observations only. The result is
+committed as
 data/derived/openmeteo_temp_south.csv.gz (Open-Meteo, CC BY 4.0; ECMWF open data, CC BY 4.0).
 """
 import csv
@@ -43,6 +43,7 @@ def town_mean(locations):
     for i, t in enumerate(times):
         vals = {out: [loc["hourly"][src][i] for loc in locations] for src, out in COLS.items()}
         if any(v is None for vs in vals.values() for v in vs):
+            print(f"warning: {t} incomplete in some town, dropped", file=sys.stderr)
             continue
         rows.append([t + ":00Z"] + [round(sum(vs) / len(vs), 3) for vs in vals.values()])
     return rows

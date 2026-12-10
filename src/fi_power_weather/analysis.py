@@ -270,14 +270,17 @@ def bias_profile(df, preds):
 
 
 def temperature_forecast_error(df):
-    """Mean absolute error of the archived temperature forecasts (town mean) against the newest
-    forecast, over the test periods. It leaves out the newest forecast's own error, so the error
-    against observations is somewhat larger."""
-    h = df.dropna(subset=["om_temp_c", "om_temp_day1_c", "om_temp_day2_c"])
-    h = h[h.index >= pd.Timestamp(forecast.TESTS["2025"][0], tz=forecast.TZ)]
-    return {"hours": int(len(h)),
-            **{f"mae_{d}_c": round(float((h[f"om_temp_{d}_c"] - h.om_temp_c).abs().mean()), 2) for d in ("day1", "day2")},
-            "mae_newest_forecast_vs_station_mean_c": round(float((h.om_temp_c - h.temp_south_c).abs().mean()), 2)}
+    """Error of each temperature-forecast input against the observed station mean over the test
+    periods (mean absolute error and mean, °C), and per month for the input the table uses."""
+    lo = pd.Timestamp(forecast.TESTS["2025"][0], tz=forecast.TZ)
+    hi = (pd.Timestamp(forecast.TESTS["2026 Jan-Nov"][1]) + pd.Timedelta(days=1)).tz_localize(forecast.TZ)
+    out = {}
+    for k in forecast.TEMP_FORECASTS:
+        e = (forecast.features(df, k)["temp"] - df.temp_south_c)[(df.index >= lo) & (df.index < hi)].dropna()
+        out[k] = {"hours": int(len(e)), "mae_c": round(float(e.abs().mean()), 2), "mean_c": round(float(e.mean()), 2)}
+        if k == "forecast":
+            out[k]["mae_c_by_month"] = e.abs().groupby(e.index.tz_convert(forecast.TZ).month).mean().round(2).to_dict()
+    return out
 
 
 def main():
