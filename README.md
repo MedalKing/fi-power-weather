@@ -4,6 +4,11 @@
 
 How weather drives Finland's electricity consumption and day-ahead prices, 2016 to November 2026, with a day-ahead forecast of hourly consumption.
 
+**In short:**
+- **Weather sets both demand and price.** Each degree colder adds about 180 MW of consumption. Each GW of wind lowers the day-ahead price by about €21/MWh at the same consumption. Cold, calm hours have a median price of €148/MWh.
+- **Wind is losing value.** Wind earned 93–97 % of the average price in 2016–2019 and 55 % in 2025. 2026 recovered to 65 % as negative prices nearly vanished, and the 15-minute market isn't the reason.
+- **The forecast is 5 % behind Fingrid's.** A day-ahead consumption forecast with real weather and wind forecasts has an MAE of 342 MW against Fingrid's 327 MW in 2026. It under-forecasts, and predicting the change from the last known day halves that bias. Next steps: adopt that change, and price the remaining error with imbalance prices.
+
 The project joins hourly series on one grid of 95,688 UTC hours (a few hours of some series are missing):
 - **Consumption and wind power:** Fingrid open data, plus Fingrid's day-ahead forecasts of both.
 - **Day-ahead prices:** the Finnish bidding zone.
@@ -41,9 +46,7 @@ Both matter at once: in every temperature band the median price falls steadily a
 - **Wind output:** the average grew from 0.33 GW in 2016 to 2.46 GW in 2025.
 - **Mean price:** €32–47/MWh in 2016–2019, a peak of €154/MWh in the 2022 energy crisis, €40/MWh in 2025 and €60/MWh in January–November 2026.
 - **Negative prices:** they were almost unknown before 2023. Then 5.3 % of hours had one in 2023, **8.3 % in 2024** and 5.3 % in 2025.
-- **2026 so far:** January to November 2026 has only 0.7 %, although wind output kept growing. This project doesn't explain that.
-  - One likely factor: since October 2025 the day-ahead market trades 15-minute products, and the prices used here are hourly means of them. Averaging hides short negative spells.
-  - More demand that runs when power is cheap could be another. Neither has been checked here.
+- **2026 so far:** January to November 2026 has only 0.7 %, although wind output kept growing. Section 5 looks at why.
 
 ### 4. A day-ahead forecast of hourly consumption
 
@@ -133,6 +136,29 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 
 `results.json` saves the numbers in this section. A test checks the table against `results/forecast_scores.csv`.
 
+### 5. What wind is worth, and why negative prices nearly vanished in 2026
+
+![Wind capture rate by year, and median price against residual load](docs/images/wind-value-residual-load.png)
+
+- **Capture rate:** the average price wind power earned (each hour's price weighted by wind output) divided by the average price. It was 93–97 % in 2016–2019, 71–72 % in 2022–2023, 65 % in 2024 and **55 % in 2025**. In 2025 wind earned €22/MWh against an average of €40/MWh. When much wind blows at once, it pushes down the price it is paid: the more wind is built, the less each MWh is worth.
+- **Residual load:** consumption minus wind is the load other plants and imports must cover. The price follows it closely in every year: a few €/MWh or less below about 5 GW, about €20–40/MWh at 7–7.5 GW, and above €100/MWh from about 10–12 GW.
+- **Price effect of wind:** holding consumption, hour of day and month fixed, each GW of wind lowered the price by €20–22/MWh in every year from 2023 to 2026. That is a description of each year's market from a simple regression, not a causal estimate.
+- **2026 is different at low residual load.** Below 6 GW, the median price was €4–18/MWh in 2026, against €2–4/MWh in 2025. In the 997 hours with more than 5 GW of wind, the median price was €10/MWh and 0.2 % were negative (2025: €3/MWh and 1.7 %). Hours at or below €5/MWh fell from 33 % in 2025 to 12 %. That is why the capture rate rose again.
+- **It isn't the 15-minute products.** Since October 2025, 1.0 % of quarter-hour prices were negative, against 1.1 % of hourly means, and 1.2 % of hours had at least one negative quarter. Averaging to hours hides almost nothing.
+- **What could explain it** (hypotheses, not checked here):
+  - **More demand:** consumption was 0.34 GW higher on average than in 2025, and 0.32 GW higher in the windiest hours.
+  - **More export capacity:** the Aurora Line between northern Finland and Sweden was due in late 2025, and EstLink 2 to Estonia returned in 2025 after the cable damage of December 2024.
+  - **More flexible demand:** batteries and electric boilers that buy when power is cheap.
+  - **Hydrology:** spring 2025 had many negative hours (13–18 % in May–June), and spring 2026 few (1–2 %). That fits a different snowmelt and hydro situation, but no hydro data is used here.
+
+### What this means for a trader
+
+- **The risk is in cold, calm hours.** Below −10 °C with little wind the median price is €148/MWh, against €81/MWh with the most wind. A short position on such a day is the expensive one.
+- **A wind forecast is a price forecast.** Each GW of wind moves the price by about €21/MWh. Fingrid's wind forecast is nearly as good as observed wind for the consumption forecast (section 4), so it is a usable price input at gate closure.
+- **Don't value wind at the baseload price.** In 2025 wind earned 55 % of it. A PPA or portfolio valued at the average price would overstate wind revenue by about 80 % (€40 against €22/MWh). The capture rate moves a lot from year to year (55 % → 65 %).
+- **A biased consumption forecast costs money even when its MAE is good.** A forecast that is 140 MW short on average (the model in section 4, 2026) has to buy that energy back later in intraday or imbalance markets. Its errors are largest in windy, cheap hours and on the coldest days. Pricing this needs eSett imbalance prices, which aren't used here. Predicting the change from the last known day halves the bias at no cost in MAE.
+- **15-minute products didn't create hidden negative prices.** Their value is in shaping within the hour, for batteries and flexible load. This data doesn't show it.
+
 ## How the data is handled
 
 - **Time:** every series is joined on UTC hours.
@@ -150,7 +176,7 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 py -3.12 -m venv .venv && . .venv/Scripts/activate    # Git Bash; Linux/macOS: python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.lock && pip install --no-deps -e .   # the exact versions results/ was made with
 pytest && ruff check src tests
-python -m fi_power_weather.fetch_prices                # day-ahead prices -> data/raw/ (not committed, see below)
+python -m fi_power_weather.fetch_prices                # hourly and 15-minute day-ahead prices -> data/raw/ (not committed, see below)
 python -m fi_power_weather.analysis                    # figures -> docs/images/, numbers -> results/
 ```
 
@@ -173,7 +199,7 @@ The consumption, wind and temperature series are committed under `data/derived/`
 - **Code** (`src/`, `tests/`): [MIT](LICENSE).
 - **Data** in `data/derived/`: CC BY 4.0 from Fingrid, FMI and Open-Meteo, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
 - **Figures and results from Fingrid and FMI data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
-- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, the price statistics and the error split by price in `results/results.json`): not under CC BY 4.0. They are aggregates that can't be turned back into prices (see above), published with Nord Pool named as the source.
+- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, `wind-value-residual-load.png`, the market statistics, the price statistics and the error split by price in `results/results.json`): not under CC BY 4.0. They are aggregates that can't be turned back into prices (see above), published with Nord Pool named as the source.
 - Each figure carries a source line.
 
 ## How this was built

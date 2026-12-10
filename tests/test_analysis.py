@@ -15,3 +15,18 @@ def test_heating_curve_recovers_a_known_slope(tmp_path):
     assert abs(out["mw_per_degree_colder"] - 150) < 0.5
     assert out["breakpoint_c"] == 12.0
     assert (tmp_path / "curve.png").exists()
+
+
+def test_market_capture_rate_and_quarter_shares(tmp_path):
+    idx = pd.date_range("2023-01-01", "2026-12-31 23:00", freq="h", tz="UTC")
+    n = len(idx)
+    wind = np.where(np.arange(n) % 2 == 0, 4000.0, 0.0)  # windy every other hour
+    df = pd.DataFrame({"wind_mw": wind, "consumption_mw": 10000.0 + (np.arange(n) % 7) * 100,
+                       "price_eur_mwh": np.where(wind > 0, 10.0, 90.0)}, index=idx)
+    q_idx = pd.date_range("2026-01-01", periods=8, freq="15min", tz="UTC")
+    quarters = pd.Series([-1.0, 5, 5, 5, 5, 5, 5, 5], index=q_idx)
+    r = analysis.market(df, quarters, tmp_path / "m.png")
+    assert r["wind_capture_price_eur_mwh"][2025] == 10.0
+    assert r["wind_capture_rate_pct"][2025] == 20.0  # 10 / mean(10, 90)
+    assert r["since_15_minute_products"]["negative_quarters_pct"] == 12.5
+    assert r["since_15_minute_products"]["hours_with_a_negative_quarter_pct"] == 50.0

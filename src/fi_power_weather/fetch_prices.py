@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 URL = "https://sahkotin.fi/prices?start={start}&end={end}"
+QUARTERS_FROM = "2025-09-30T22:00:00.000Z"  # first 15-minute delivery period, 00:00 CET on 1.10.2025
 
 
 def check_hourly(rows):
@@ -51,5 +52,25 @@ def main(out="data/raw/fi_dayahead_prices.csv", first_year=2016, last="2026-12-0
         w.writerows([r["date"], r["value"]] for r in rows)
 
 
+def quarters(out="data/raw/fi_dayahead_prices_15min.csv", start=QUARTERS_FROM, last="2026-12-01T00:00:00.000Z"):
+    """The 15-minute prices since the day-ahead market moved to 15-minute products (two requests)."""
+    mid = "2026-04-01T00:00:00.000Z"
+    rows = []
+    for s, e in ((start, min(mid, last)), (mid, last)):
+        if s >= e:
+            continue
+        req = urllib.request.Request(URL.format(start=s, end=e) + "&quarter", headers={"User-Agent": "fi-power-weather"})
+        rows += json.load(urllib.request.urlopen(req, timeout=120))["prices"]
+    ts = [datetime.fromisoformat(r["date"].replace("Z", "+00:00")) for r in rows]
+    if any(t.minute % 15 or t.second for t in ts) or len(set(ts)) != len(ts):
+        raise ValueError("15-minute prices are not unique quarter-hours")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["ts_utc", "price_eur_mwh"])
+        w.writerows([r["date"], r["value"]] for r in rows)
+
+
 if __name__ == "__main__":
     main()
+    quarters()

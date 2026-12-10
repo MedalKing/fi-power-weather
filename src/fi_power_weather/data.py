@@ -45,6 +45,15 @@ def hourly(raw=RAW, derived=DERIVED):
     return df
 
 
+def quarter_prices(raw=RAW):
+    """15-minute day-ahead prices from October 2025 (a Series on UTC), or None if not fetched."""
+    path = Path(raw) / "fi_dayahead_prices_15min.csv"
+    if not path.exists():
+        return None
+    q = pd.read_csv(path)
+    return q.set_index(pd.to_datetime(q.ts_utc, utc=True)).price_eur_mwh
+
+
 def fingrid_quality(derived=DERIVED):
     """Per Fingrid series in START..END: hours present, hours with fewer values than a
     complete hour (partial, kept as the mean of what they have), and hours with more
