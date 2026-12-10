@@ -198,6 +198,20 @@ def bias_profile(df, preds):
     return out
 
 
+def temperature_forecast_error(df):
+    """Error of each temperature-forecast input against the observed station mean over the test
+    periods (mean absolute error and mean, °C), and per month for the input the table uses."""
+    lo = pd.Timestamp(forecast.TESTS["2025"][0], tz=forecast.TZ)
+    hi = (pd.Timestamp(forecast.TESTS["2026 Jan-Nov"][1]) + pd.Timedelta(days=1)).tz_localize(forecast.TZ)
+    out = {}
+    for k in forecast.TEMP_FORECASTS:
+        e = (forecast.features(df, k)["temp"] - df.temp_south_c)[(df.index >= lo) & (df.index < hi)].dropna()
+        out[k] = {"hours": int(len(e)), "mae_c": round(float(e.abs().mean()), 2), "mean_c": round(float(e.mean()), 2)}
+        if k == "forecast":
+            out[k]["mae_c_by_month"] = e.abs().groupby(e.index.tz_convert(forecast.TZ).month).mean().round(2).to_dict()
+    return out
+
+
 def main():
     IMG.mkdir(parents=True, exist_ok=True); RES.mkdir(exist_ok=True)
     df = data.hourly()
@@ -211,6 +225,7 @@ def main():
         "heating_curve": heating_curve(df, IMG / "heating-curve.png"),
         "price_by_temperature_and_wind": price_grid(df, IMG / "price-temperature-wind.png"),
         "yearly": yearly(df, IMG / "yearly-wind-negative-prices.png"),
+        "temperature_forecast_error": temperature_forecast_error(df) if "om_temp_c" in df else None,
         "forecast_scores": scores.round(2).to_dict(orient="records"),
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
         "forecast_bias": bias_profile(df, preds),
