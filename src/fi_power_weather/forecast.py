@@ -41,6 +41,7 @@ TZ = "Europe/Helsinki"
 TRAIN = ("2017-01-01", "2024-12-31")
 TESTS = {"2025": ("2025-01-01", "2025-12-31"), "2026 Jan-Nov": ("2026-01-01", "2026-11-30")}
 HDD_BASE_C = 17.0
+EXTRA_HDD_BASES_C = (5.0, 13.0)
 
 
 def check_hourly_index(index):
@@ -97,6 +98,10 @@ def features(df, temp="actual"):
     out["hour"] = local.hour
     out["weekday"] = local.day_of_week
     out["holiday"] = np.array([d in fi_holidays for d in local.date]).astype(int)
+    # Not inputs of the main models; used by the experiments module.
+    out["lag168_holiday"], out["lag48_holiday"] = out["holiday"].shift(168), out["holiday"].shift(48)
+    for base in EXTRA_HDD_BASES_C:
+        out[f"hdd{base:g}"] = (base - t).clip(lower=0)
     doy = local.day_of_year
     out["doy_sin"], out["doy_cos"] = np.sin(2 * np.pi * doy / 365.25), np.cos(2 * np.pi * doy / 365.25)
     if temp == "none":
