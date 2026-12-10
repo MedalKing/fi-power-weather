@@ -54,6 +54,16 @@ def quarter_prices(raw=RAW):
     return q.set_index(pd.to_datetime(q.ts_utc, utc=True)).price_eur_mwh
 
 
+def imbalance_quarters(raw=RAW):
+    """eSett's 15-minute imbalance prices and their difference from the day-ahead price
+    (a DataFrame on UTC), or None if not fetched."""
+    path = Path(raw) / "fi_imbalance_prices_15min.csv"
+    if not path.exists():
+        return None
+    q = pd.read_csv(path)
+    return q.set_index(pd.to_datetime(q.pop("ts_utc"), utc=True))
+
+
 def fingrid_quality(derived=DERIVED):
     """Per Fingrid series in START..END: hours present, hours with fewer values than a
     complete hour (partial, kept as the mean of what they have), and hours with more

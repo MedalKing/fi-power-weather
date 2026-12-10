@@ -1434,5 +1434,367 @@
         }
       }
     }
+  },
+  "imbalance_cost": {
+    "2025": {
+      "hours": 8758,
+      "hours_without_four_quarters": 2,
+      "spread_mean_eur_mwh": -1.81,
+      "spread_mean_abs_eur_mwh": 60.8,
+      "spread_mean_by_observed_wind_quartile": {
+        "calmest quarter": 0.7,
+        "2nd": 8.6,
+        "3rd": -10.0,
+        "windiest quarter": -6.5
+      },
+      "spread_mean_by_observed_price_eur_mwh": {
+        "below 0": -34.5,
+        "0-10": 3.2,
+        "10-50": 13.9,
+        "50-100": -6.3,
+        "above 100": -25.3
+      },
+      "quarters_with_abs_spread_above_1000": 91,
+      "models": {
+        "this project's forecast": {
+          "net_meur": 19.74,
+          "net_eur_per_mwh_consumed": 0.23,
+          "gross_meur": 166.62,
+          "months_with_net_cost": "10 of 12",
+          "daily_sd_keur": 610.0,
+          "net_when_short_meur": 2.35,
+          "net_when_long_meur": 17.39,
+          "net_with_spread_clipped_to_500_meur": 22.16,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.67,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 8.19,
+            "2nd": 9.47,
+            "3rd": 3.59,
+            "windiest quarter": -1.52
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 6.85,
+            "0-10": -1.23,
+            "10-50": -1.6,
+            "50-100": 3.24,
+            "above 100": 12.48
+          },
+          "corr_shortfall_spread": 0.03,
+          "worst_hour": {
+            "ts_utc": "2025-06-15 23:00:00+00:00",
+            "meur": 3.1,
+            "short_mw": -310.0,
+            "spread_eur_mwh": -10000.0
+          }
+        },
+        "the earlier model (predicts the level)": {
+          "net_meur": 20.56,
+          "net_eur_per_mwh_consumed": 0.24,
+          "gross_meur": 166.02,
+          "months_with_net_cost": "9 of 12",
+          "daily_sd_keur": 609.0,
+          "net_when_short_meur": 3.95,
+          "net_when_long_meur": 16.61,
+          "net_with_spread_clipped_to_500_meur": 19.62,
+          "net_from_mean_shortfall_x_mean_spread_meur": -1.43,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 8.19,
+            "2nd": 12.39,
+            "3rd": 1.69,
+            "windiest quarter": -1.7
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 5.31,
+            "0-10": -0.19,
+            "10-50": 0.09,
+            "50-100": 3.31,
+            "above 100": 12.05
+          },
+          "corr_shortfall_spread": 0.03,
+          "worst_hour": {
+            "ts_utc": "2025-03-16 15:00:00+00:00",
+            "meur": 2.29,
+            "short_mw": 459.0,
+            "spread_eur_mwh": 4984.0
+          }
+        },
+        "Fingrid's forecast": {
+          "net_meur": 16.49,
+          "net_eur_per_mwh_consumed": 0.2,
+          "gross_meur": 139.73,
+          "months_with_net_cost": "9 of 12",
+          "daily_sd_keur": 557.0,
+          "net_when_short_meur": 2.86,
+          "net_when_long_meur": 13.63,
+          "net_with_spread_clipped_to_500_meur": 17.62,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.77,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 9.6,
+            "2nd": 5.91,
+            "3rd": 3.45,
+            "windiest quarter": -2.47
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 6.4,
+            "0-10": -1.62,
+            "10-50": -1.27,
+            "50-100": 3.0,
+            "above 100": 9.97
+          },
+          "corr_shortfall_spread": 0.03,
+          "worst_hour": {
+            "ts_utc": "2025-06-15 23:00:00+00:00",
+            "meur": 3.68,
+            "short_mw": -368.0,
+            "spread_eur_mwh": -10000.0
+          }
+        },
+        "same hour two days earlier": {
+          "net_meur": 33.49,
+          "net_eur_per_mwh_consumed": 0.4,
+          "gross_meur": 256.54,
+          "months_with_net_cost": "11 of 12",
+          "daily_sd_keur": 735.0,
+          "net_when_short_meur": 13.49,
+          "net_when_long_meur": 20.0,
+          "net_with_spread_clipped_to_500_meur": 29.69,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.15,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 14.99,
+            "2nd": 14.09,
+            "3rd": 3.84,
+            "windiest quarter": 0.58
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 7.41,
+            "0-10": 7.36,
+            "10-50": 1.8,
+            "50-100": 9.4,
+            "above 100": 7.51
+          },
+          "corr_shortfall_spread": 0.03,
+          "worst_hour": {
+            "ts_utc": "2025-06-15 23:00:00+00:00",
+            "meur": 2.68,
+            "short_mw": -268.0,
+            "spread_eur_mwh": -10000.0
+          }
+        },
+        "observed temperature + observed wind": {
+          "net_meur": 19.81,
+          "net_eur_per_mwh_consumed": 0.23,
+          "gross_meur": 161.17,
+          "months_with_net_cost": "9 of 12",
+          "daily_sd_keur": 562.0,
+          "net_when_short_meur": 4.24,
+          "net_when_long_meur": 15.56,
+          "net_with_spread_clipped_to_500_meur": 23.54,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.73,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 8.46,
+            "2nd": 7.97,
+            "3rd": 3.34,
+            "windiest quarter": 0.04
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 3.23,
+            "0-10": 1.78,
+            "10-50": -1.0,
+            "50-100": 3.23,
+            "above 100": 12.56
+          },
+          "corr_shortfall_spread": 0.03,
+          "worst_hour": {
+            "ts_utc": "2025-03-16 15:00:00+00:00",
+            "meur": 1.87,
+            "short_mw": 374.0,
+            "spread_eur_mwh": 4984.0
+          }
+        }
+      }
+    },
+    "2026 Jan-Nov": {
+      "hours": 8016,
+      "hours_without_four_quarters": 0,
+      "spread_mean_eur_mwh": -3.67,
+      "spread_mean_abs_eur_mwh": 40.8,
+      "spread_mean_by_observed_wind_quartile": {
+        "calmest quarter": 5.0,
+        "2nd": -0.5,
+        "3rd": -6.6,
+        "windiest quarter": -12.5
+      },
+      "spread_mean_by_observed_price_eur_mwh": {
+        "below 0": -0.3,
+        "0-10": -0.8,
+        "10-50": 0.9,
+        "50-100": -6.2,
+        "above 100": -12.7
+      },
+      "quarters_with_abs_spread_above_1000": 27,
+      "models": {
+        "this project's forecast": {
+          "net_meur": -18.02,
+          "net_eur_per_mwh_consumed": -0.23,
+          "gross_meur": 122.67,
+          "months_with_net_cost": "1 of 11",
+          "daily_sd_keur": 471.0,
+          "net_when_short_meur": -19.76,
+          "net_when_long_meur": 1.74,
+          "net_with_spread_clipped_to_500_meur": -14.65,
+          "net_from_mean_shortfall_x_mean_spread_meur": -1.79,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 2.69,
+            "2nd": -4.99,
+            "3rd": -6.66,
+            "windiest quarter": -9.05
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 0.11,
+            "0-10": -0.26,
+            "10-50": -9.77,
+            "50-100": -8.76,
+            "above 100": 0.66
+          },
+          "corr_shortfall_spread": -0.05,
+          "worst_hour": {
+            "ts_utc": "2026-01-30 06:00:00+00:00",
+            "meur": 0.48,
+            "short_mw": 428.0,
+            "spread_eur_mwh": 1117.0
+          },
+          "net_8_10_january_meur": -4.87
+        },
+        "the earlier model (predicts the level)": {
+          "net_meur": -28.1,
+          "net_eur_per_mwh_consumed": -0.35,
+          "gross_meur": 119.86,
+          "months_with_net_cost": "0 of 11",
+          "daily_sd_keur": 477.0,
+          "net_when_short_meur": -24.62,
+          "net_when_long_meur": -3.48,
+          "net_with_spread_clipped_to_500_meur": -25.37,
+          "net_from_mean_shortfall_x_mean_spread_meur": -3.93,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": -2.28,
+            "2nd": -6.27,
+            "3rd": -6.68,
+            "windiest quarter": -12.87
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 0.14,
+            "0-10": 0.24,
+            "10-50": -7.4,
+            "50-100": -11.22,
+            "above 100": -9.86
+          },
+          "corr_shortfall_spread": -0.09,
+          "worst_hour": {
+            "ts_utc": "2026-02-02 06:00:00+00:00",
+            "meur": 0.57,
+            "short_mw": 371.0,
+            "spread_eur_mwh": 1548.0
+          },
+          "net_8_10_january_meur": -6.17
+        },
+        "Fingrid's forecast": {
+          "net_meur": -16.96,
+          "net_eur_per_mwh_consumed": -0.21,
+          "gross_meur": 110.66,
+          "months_with_net_cost": "3 of 11",
+          "daily_sd_keur": 377.0,
+          "net_when_short_meur": -16.49,
+          "net_when_long_meur": -0.46,
+          "net_with_spread_clipped_to_500_meur": -14.38,
+          "net_from_mean_shortfall_x_mean_spread_meur": -1.51,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 1.61,
+            "2nd": -2.85,
+            "3rd": -4.92,
+            "windiest quarter": -10.8
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 0.16,
+            "0-10": 0.14,
+            "10-50": -8.53,
+            "50-100": -6.88,
+            "above 100": -1.85
+          },
+          "corr_shortfall_spread": -0.06,
+          "worst_hour": {
+            "ts_utc": "2026-01-30 09:00:00+00:00",
+            "meur": 0.35,
+            "short_mw": 349.0,
+            "spread_eur_mwh": 995.0
+          },
+          "net_8_10_january_meur": -4.11
+        },
+        "same hour two days earlier": {
+          "net_meur": -13.94,
+          "net_eur_per_mwh_consumed": -0.17,
+          "gross_meur": 195.46,
+          "months_with_net_cost": "5 of 11",
+          "daily_sd_keur": 672.0,
+          "net_when_short_meur": -17.86,
+          "net_when_long_meur": 3.92,
+          "net_with_spread_clipped_to_500_meur": -11.8,
+          "net_from_mean_shortfall_x_mean_spread_meur": 0.2,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 3.76,
+            "2nd": -0.48,
+            "3rd": -6.76,
+            "windiest quarter": -10.46
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 0.27,
+            "0-10": 0.99,
+            "10-50": -7.5,
+            "50-100": -6.15,
+            "above 100": -1.54
+          },
+          "corr_shortfall_spread": -0.03,
+          "worst_hour": {
+            "ts_utc": "2026-01-30 06:00:00+00:00",
+            "meur": 1.01,
+            "short_mw": 902.0,
+            "spread_eur_mwh": 1117.0
+          },
+          "net_8_10_january_meur": -4.17
+        },
+        "observed temperature + observed wind": {
+          "net_meur": -12.71,
+          "net_eur_per_mwh_consumed": -0.16,
+          "gross_meur": 121.97,
+          "months_with_net_cost": "2 of 11",
+          "daily_sd_keur": 474.0,
+          "net_when_short_meur": -17.78,
+          "net_when_long_meur": 5.07,
+          "net_with_spread_clipped_to_500_meur": -9.81,
+          "net_from_mean_shortfall_x_mean_spread_meur": -1.38,
+          "net_by_observed_wind_quartile_meur": {
+            "calmest quarter": 2.62,
+            "2nd": -4.59,
+            "3rd": -4.58,
+            "windiest quarter": -6.16
+          },
+          "net_by_observed_price_eur_mwh_meur": {
+            "below 0": 0.09,
+            "0-10": -0.1,
+            "10-50": -7.31,
+            "50-100": -7.75,
+            "above 100": 2.37
+          },
+          "corr_shortfall_spread": -0.04,
+          "worst_hour": {
+            "ts_utc": "2026-02-02 06:00:00+00:00",
+            "meur": 0.75,
+            "short_mw": 485.0,
+            "spread_eur_mwh": 1548.0
+          },
+          "net_8_10_january_meur": -4.77
+        }
+      },
+      "spread_mean_8_10_january_eur_mwh": -71.8
+    }
   }
 }
