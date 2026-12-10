@@ -266,7 +266,7 @@ def forecast_week(df, preds, out):
     ax.set_title(f"Day-ahead forecasts in the week around the highest-consumption day of 2026 ({peak:%d.%m.%Y})",
                  loc="left", color=INK, fontsize=10)
     ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16), fontsize=8.5)
-    fig.text(0.01, 0.01, SOURCES, color=MUTED, fontsize=7)
+    fig.text(0.01, 0.01, SOURCES + ", Open-Meteo.com (CC BY 4.0)", color=MUTED, fontsize=7)
     fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(out); plt.close(fig)
     rec = p["actual"].idxmax()
     tl = df.index.tz_convert(forecast.TZ)
@@ -287,7 +287,7 @@ def forecast_week(df, preds, out):
 
 
 def bias_profile(df, preds):
-    """Mean error (forecast - actual) of the two gradient-boosting variants, split several ways.
+    """Mean error (forecast - actual) of three gradient-boosting variants, split several ways.
 
     The wind and price splits use the observed wind and price of the hour, which are not
     known when the forecast is made: they diagnose the error, they are not inputs."""
@@ -345,9 +345,12 @@ def imbalance_cost(df, preds, imb, level=None):
     short or long. Each hour's error is applied to its four quarter-hours, whose own prices
     are used; consumption is only known per hour here. Positive is a cost, negative a gain.
     eSett's fees are left out, and prices are taken as given: a party this large would move
-    them. "gross" sums the hourly amounts without sign, the money at stake."""
+    them. "gross" sums the quarter-hour amounts without sign, the money at stake."""
     spread = imb["imbalance_minus_dayahead_eur_mwh"]
-    hourly = spread.groupby(spread.index.floor("h")).agg(["mean", "count"])
+    hour_of = spread.index.floor("h")
+    hourly = spread.groupby(hour_of).agg(["mean", "count"])
+    capped = spread.clip(-500, 500).groupby(hour_of).mean()  # each quarter capped before averaging
+    abs_q = spread.abs().groupby(hour_of).mean()  # |error x spread| summed over quarters = |error| x this
     out = {}
     for period, p in preds.items():
         p = p.assign(level=level[period]) if level is not None else p
@@ -362,10 +365,10 @@ def imbalance_cost(df, preds, imb, level=None):
                          labels=["below 0", "0-10", "10-50", "50-100", "above 100"])
         res = {"hours": int(ok.sum()), "hours_without_four_quarters": int((~ok).sum()),
                "spread_mean_eur_mwh": round(float(s.mean()), 2),
-               "spread_mean_abs_eur_mwh": round(float(s.abs().mean()), 1),
+               "spread_mean_abs_eur_mwh": round(float(abs_q.reindex(p.index).mean()), 1),
                "spread_mean_by_observed_wind_quartile": s.groupby(wind_q, observed=False).mean().round(1).to_dict(),
                "spread_mean_by_observed_price_eur_mwh": s.groupby(price_b, observed=False).mean().round(1).to_dict(),
-               "quarters_with_abs_spread_above_1000": int((spread[(spread.index >= p.index[0]) & (spread.index <= p.index[-1])].abs() > 1000).sum()),
+               "quarters_with_abs_spread_above_1000": int((spread[hour_of.isin(p.index)].abs() > 1000).sum()),
                "models": {}}
         if peak.any():
             res["spread_mean_8_10_january_eur_mwh"] = round(float(s[peak].mean()), 1)
@@ -379,12 +382,12 @@ def imbalance_cost(df, preds, imb, level=None):
             res["models"][name] = {
                 "net_meur": _meur(cost.sum()),
                 "net_eur_per_mwh_consumed": round(float(cost.sum() / p["actual"].sum()), 2),
-                "gross_meur": _meur(cost.abs().sum()),
+                "gross_meur": _meur((short.abs() * abs_q.reindex(p.index)).sum()),
                 "months_with_net_cost": f"{int((monthly > 0).sum())} of {len(monthly)}",
                 "daily_sd_keur": round(float(daily.std()) / 1e3, 0),
                 "net_when_short_meur": _meur(cost[short > 0].sum()),
                 "net_when_long_meur": _meur(cost[short < 0].sum()),
-                "net_with_spread_clipped_to_500_meur": _meur((short * s.clip(-500, 500)).sum()),
+                "net_with_spread_clipped_to_500_meur": _meur((short * capped.reindex(p.index)).sum()),
                 "net_from_mean_shortfall_x_mean_spread_meur": _meur(len(s) * short.mean() * s.mean()),
                 "net_by_observed_wind_quartile_meur": (cost.groupby(wind_q, observed=False).sum() / 1e6).round(2).to_dict(),
                 "net_by_observed_price_eur_mwh_meur": (cost.groupby(price_b, observed=False).sum() / 1e6).round(2).to_dict(),
