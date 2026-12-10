@@ -18,7 +18,8 @@ def _table_rows():
     for line in text.splitlines():
         m = re.match(r"\| (2025|2026 Jan–Nov) \| ([^|]+) \|" + r" ([^|]+) \|" * 5 + r"$", line)
         if m:
-            yield m.group(1).replace("–", "-"), m.group(2).replace("*", "").strip(), [_num(x) for x in m.groups()[2:]]
+            name = re.sub(r"\s*\(this project's forecast\)$", "", m.group(2).replace("*", "").strip())
+            yield m.group(1).replace("–", "-"), name, [_num(x) for x in m.groups()[2:]]
 
 
 def test_readme_forecast_table_matches_results():
@@ -27,7 +28,7 @@ def test_readme_forecast_table_matches_results():
         pytest.skip("no results")
     scores = pd.read_csv(csv)
     rows = list(_table_rows())
-    assert len(rows) == 22
+    assert len(rows) == 20
     for period, name, (mae, rmse, mape, bias, peak) in rows:
         model, inputs = (name, "-") if name in BASELINES else ("gradient boosting", name)
         r = scores[(scores.period == period) & (scores.model == model) & (scores.inputs == inputs)]

@@ -31,6 +31,12 @@ measured output of the hour) is the perfect-wind upper bound. The model is
 compared with Fingrid's day-ahead consumption forecast (dataset 165), published
 on the same schedule and made with real weather forecasts.
 
+The models predict the change from the last known level: consumption minus the mean of the
+24 hours ending 48 h before the hour (``cons_24h_lag48``), with the lags relative to that mean
+too (``relative``). That level is added back to the prediction. A model that predicts the level
+itself is pulled toward older, lower years and under-forecasts by about twice as much (see the
+experiments module).
+
 Models are retrained at the start of every test month on everything known when
 the first forecast of that month is made (see ``train_cutoff``).
 """
@@ -181,20 +187,36 @@ def _chunks(test, monthly):
     return [g for _, g in test.groupby(test.index.tz_convert(TZ).strftime("%Y-%m"))]
 
 
-def _fit_predict(X, train_end, test, monthly, num=None):
+RELATIVE_LAGS = ["lag168", "lag48"]
+
+
+def relative(X):
+    """The lags as differences from the recent level, cons_24h_lag48."""
+    X = X.copy()
+    for c in RELATIVE_LAGS:
+        X[c] = X[c] - X["cons_24h_lag48"]
+    return X
+
+
+def _fit_predict(X, train_end, test, monthly, num=None, predict_change=True):
     """Fit on X from TRAIN[0]..train_end and predict test; with monthly=True, refit at each month
     start on everything known at noon on the day before the month's first day. X and test may
-    come from different features() calls (trained on observed temperature, tested on a forecast)."""
+    come from different features() calls (trained on observed temperature, tested on a forecast).
+    With predict_change=True the models learn target - cons_24h_lag48 from the relative lags, and
+    cons_24h_lag48 is added back to their predictions."""
     num = NUM if num is None else num
     cols = num + CAT
     out = {name: [] for name in models(num)}
     for chunk in _chunks(test, monthly):
         first_day = chunk.index.tz_convert(TZ)[0].strftime("%Y-%m-%d")
         end = train_cutoff(first_day) if monthly else min(train_end, train_cutoff(first_day))
-        train = _period(X, TRAIN[0], end, cols + ["target"])
+        train = _period(X, TRAIN[0], end, cols + ["target", "cons_24h_lag48"])
+        level = chunk["cons_24h_lag48"].to_numpy() if predict_change else 0
+        y = train["target"] - train["cons_24h_lag48"] if predict_change else train["target"]
+        tr, te = (relative(train), relative(chunk)) if predict_change else (train, chunk)
         for name, m in models(num).items():
-            m.fit(train[cols], train["target"])
-            out[name].append(pd.Series(m.predict(chunk[cols]), index=chunk.index))
+            m.fit(tr[cols], y)
+            out[name].append(pd.Series(m.predict(te[cols]) + level, index=chunk.index))
     return {name: pd.concat(v) for name, v in out.items()}
 
 
