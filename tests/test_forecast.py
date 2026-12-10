@@ -162,21 +162,40 @@ def test_metrics_do_not_depend_on_row_order():
     assert forecast.metrics(y, yhat) == forecast.metrics(y.iloc[::-1], yhat)
 
 
-def test_temperature_forecast_adds_the_forecast_error_to_the_observed_temperature():
-    df = _frame(hours=24 * 5).assign(om_temp_c=1.0, om_temp_day1_c=3.0, om_temp_day2_c=-1.0)
-    obs = forecast.features(df, "actual")
-    assert np.allclose(forecast.features(df, "forecast_day1")["temp"], obs["temp"] + 2.0)
-    assert np.allclose(forecast.features(df, "forecast_day2")["temp"], obs["temp"] - 2.0)
-    # the 48-hour lag of temperature is observed, so it is the same for every stand-in
-    pd.testing.assert_series_equal(forecast.features(df, "forecast_day1")["temp_24h_lag48"], obs["temp_24h_lag48"])
-    assert forecast.features(_frame(hours=24), "forecast_day1")["temp"].isna().all()  # no forecast file
+def _with_forecasts(hours=24 * 60, seed=1):
+    df = _frame(hours=hours)
+    rng = np.random.default_rng(seed)
+    return df.assign(om_temp_c=df.temp_south_c + rng.normal(0, 0.5, len(df)),
+                     om_temp_day1_c=df.temp_south_c - 1 + rng.normal(0, 0.5, len(df)),
+                     om_temp_day2_c=df.temp_south_c - 1 + rng.normal(0, 1, len(df)))
+
+
+@pytest.mark.parametrize("temp", ["forecast", "forecast_raw", "forecast_day1"])
+@pytest.mark.parametrize("i", [24 * 40, 24 * 50 + 13, 24 * 60 - 1])
+def test_temperature_forecast_uses_no_observation_from_the_last_47_hours(temp, i):
+    """Observations from 47 hours before an hour onward must not change that hour's forecast input."""
+    df = _with_forecasts()
+    t = df.index[i]
+    before = forecast.features(df, temp).loc[t]
+    changed = df.copy()
+    changed.loc[t - pd.Timedelta(hours=47):, "temp_south_c"] += 5
+    after = forecast.features(changed, temp).loc[t]
+    pd.testing.assert_series_equal(before.drop("target"), after.drop("target"))
+
+
+def test_station_correction_removes_a_constant_forecast_bias():
+    df = _with_forecasts()
+    raw = forecast.features(df, "forecast_raw")["temp"] - df.temp_south_c
+    corrected = forecast.features(df, "forecast")["temp"] - df.temp_south_c
+    assert raw.iloc[24 * 40:].mean() == pytest.approx(-1, abs=0.05)
+    assert corrected.iloc[24 * 40:].mean() == pytest.approx(0, abs=0.05)
+    assert forecast.features(_frame(hours=24), "forecast")["temp"].isna().all()  # no forecast file
 
 
 def test_temperature_forecast_variants_train_on_observed_and_predict_on_forecast(monkeypatch):
-    df = _frame(hours=24 * 80, start="2024-11-01").assign(om_temp_c=0.0, om_temp_day1_c=0.0, om_temp_day2_c=0.0)
+    df = _frame(hours=24 * 80, start="2024-11-01").assign(om_temp_c=np.nan, om_temp_day1_c=np.nan, om_temp_day2_c=np.nan)
     test_hours = df.index >= "2024-12-31 22:00"
-    df.loc[test_hours, "om_temp_day1_c"] = 10.0  # forecast 10 degrees too warm in the test period only
-    df.loc[~test_hours, ["om_temp_c", "om_temp_day1_c", "om_temp_day2_c"]] = np.nan  # archive starts with the test
+    df.loc[test_hours, "om_temp_day2_c"] = 10.0  # the archive starts with the test period
     seen = {}
 
     class Rec(_Recorder):
@@ -191,6 +210,6 @@ def test_temperature_forecast_variants_train_on_observed_and_predict_on_forecast
     monkeypatch.setattr(forecast, "TRAIN", ("2024-11-01", "2024-12-31"))
     monkeypatch.setattr(forecast, "TESTS", {"jan": ("2025-01-01", "2025-01-15")})
     monkeypatch.setattr(forecast, "models", lambda num=None: {"rec": Rec()})
-    forecast.evaluate(df, monthly=False, variants={"fc": ("forecast_day1", None)})
+    forecast.evaluate(df, monthly=False, variants={"fc": ("forecast_raw", None)})
     assert seen["train_temp"].notna().all() and len(seen["train_temp"]) > 24 * 40  # trained on observed temperature
-    assert np.allclose(seen["test_temp"], df.loc[seen["test_temp"].index, "temp_south_c"] + 10.0)
+    assert np.allclose(seen["test_temp"], 10.0)  # predicted with the forecast
