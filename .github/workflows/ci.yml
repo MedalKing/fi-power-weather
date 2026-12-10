@@ -1,5 +1,5 @@
 # Runs on ci-runner-01 (self-hosted, a fresh runner container per job). Private repo only:
-# before the repo goes public, switch runs-on back to ubuntu-latest (see #16).
+# before the repo goes public, switch runs-on back to ubuntu-latest.
 name: CI
 
 on:
