@@ -22,6 +22,22 @@ def test_relative_target_adds_the_recent_level_back(monkeypatch):
     assert rel.index.equals(test.index)
 
 
+def test_experiment_baseline_is_the_main_model(monkeypatch):
+    """The experiments' baseline must give the same predictions as the gradient boosting model
+    in the main table, so the README can call it that."""
+    rng = np.random.default_rng(0)
+    idx = pd.date_range("2024-10-01", periods=24 * 110, freq="h", tz="UTC")
+    df = pd.DataFrame({"consumption_mw": 9000 + rng.normal(0, 300, len(idx)), "temp_south_c": rng.normal(0, 5, len(idx)),
+                       "wind_forecast_mw": rng.uniform(0, 3000, len(idx))}, index=idx)
+    monkeypatch.setattr(forecast, "TRAIN", ("2024-10-01", "2024-12-31"))
+    X = forecast.features(df)
+    test = forecast._period(X, "2025-01-01", "2025-01-20")
+    num, predict_change = experiments.EXPERIMENTS["baseline"]
+    ours = experiments.fit_predict(experiments.features(df, "actual"), test, num, predict_change)
+    main = forecast._fit_predict(X, forecast.TRAIN[1], test, monthly=True, num=num)["gradient boosting"]
+    pd.testing.assert_series_equal(ours, main, check_names=False)
+
+
 def test_readme_experiment_table_matches_results():
     root = Path(__file__).resolve().parents[1]
     csv = root / "results" / "bias_experiments.csv"

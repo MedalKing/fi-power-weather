@@ -239,8 +239,9 @@ def market(df, quarters, out):
     return res
 
 
-GBM_OBS = "gradient boosting, observed temperature"
-GBM_OBS_WIND = "gradient boosting, observed temperature + wind forecast"
+# The diagnostics use the models with real forecast inputs; observed wind is the perfect-wind reference.
+GBM_FC = "gradient boosting, temperature forecast"
+GBM_FC_WIND = "gradient boosting, temperature forecast + wind forecast"
 GBM_OBS_OBS = "gradient boosting, observed temperature + observed wind"
 
 
@@ -256,8 +257,8 @@ def forecast_week(df, preds, out):
     fig, ax = plt.subplots(figsize=(9, 4.3))
     ax.plot(wl, w["actual"] / 1000, color=INK, lw=2, label="actual")
     ax.plot(wl, w["Fingrid's forecast"] / 1000, color=GREEN, lw=1.2, ls="--", label="Fingrid's day-ahead forecast")
-    ax.plot(wl, w[GBM_OBS] / 1000, color=MUTED, lw=1.2, label="gradient boosting, observed temperature")
-    ax.plot(wl, w[GBM_OBS_WIND] / 1000, color=BLUE, lw=1.5, label="… + Fingrid's wind forecast")
+    ax.plot(wl, w[GBM_FC] / 1000, color=MUTED, lw=1.2, label="this model, temperature forecast")
+    ax.plot(wl, w[GBM_FC_WIND] / 1000, color=BLUE, lw=1.5, label="… + Fingrid's wind forecast")
     ax.set_ylabel("Consumption (GW)")
     ax.xaxis.set_major_locator(mdates.DayLocator(tz=ZoneInfo(forecast.TZ)))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %d.%m.", tz=ZoneInfo(forecast.TZ)))
@@ -271,7 +272,7 @@ def forecast_week(df, preds, out):
     tl = df.index.tz_convert(forecast.TZ)
     train = df.loc[(tl >= pd.Timestamp(forecast.TRAIN[0], tz=forecast.TZ))
                    & (tl < pd.Timestamp(forecast.TRAIN[1], tz=forecast.TZ) + pd.Timedelta(days=1)), "consumption_mw"]
-    miss = (w[GBM_OBS] - w["actual"])[(wl >= peak - pd.Timedelta(days=1)) & (wl < peak + pd.Timedelta(days=2))]
+    miss = (w[GBM_FC_WIND] - w["actual"])[(wl >= peak - pd.Timedelta(days=1)) & (wl < peak + pd.Timedelta(days=2))]
     return {"peak_day": f"{peak:%Y-%m-%d}",
             "record_hour_local": f"{rec.tz_convert(forecast.TZ):%Y-%m-%d %H:%M}",
             "record_mw": round(float(p["actual"].max()), 0),
@@ -280,8 +281,8 @@ def forecast_week(df, preds, out):
             "coldest_hour_2017_2024_temp_south_c": round(float(df.loc[train.index, "temp_south_c"].min()), 1),
             "max_consumption_2017_2024_mw": round(float(train.max()), 0),
             "max_consumption_before_2026_mw": round(float(df.loc[tl < pd.Timestamp("2026-01-01", tz=forecast.TZ), "consumption_mw"].max()), 0),
-            "max_prediction_2026_mw": {m: round(float(p[m].max()), 0) for m in (GBM_OBS, GBM_OBS_WIND, "Fingrid's forecast")},
-            "gbm_observed_temp_error_peak_day_and_neighbours_mw": {
+            "max_prediction_2026_mw": {m: round(float(p[m].max()), 0) for m in (GBM_FC, GBM_FC_WIND, "Fingrid's forecast")},
+            "main_model_error_peak_day_and_neighbours_mw": {
                 "mean": round(float(miss.mean()), 0), "worst_hour": round(float(miss.min()), 0)}}
 
 
@@ -299,7 +300,7 @@ def bias_profile(df, preds):
         price_b = pd.cut(price, [-np.inf, 0, 10, 50, 100, np.inf], labels=["below 0", "0-10", "10-50", "50-100", "above 100"])
         temp_b = pd.cut(temp, [-np.inf, -10, 0, 10, np.inf], labels=["below -10", "-10 to 0", "0 to 10", "above 10"])
         out[period] = {}
-        for m in (GBM_OBS, GBM_OBS_WIND, GBM_OBS_OBS):
+        for m in (GBM_FC, GBM_FC_WIND, GBM_OBS_OBS):
             err = p[m] - p["actual"]
             out[period][m] = {
                 "by_month": err.groupby(loc.month).mean().round(0).to_dict(),

@@ -7,7 +7,7 @@ How weather drives Finland's electricity consumption and day-ahead prices, 2016 
 **In short:**
 - **Weather sets both demand and price.** Each degree colder adds about 180 MW of consumption. In 2024 to November 2026, cold, calm hours had a median day-ahead price of €148/MWh, and one in ten was above €315/MWh. More wind goes with lower prices: about €21/MWh less per GW on average, €7–11 when other plants have little load left to cover and €22–45 when they have much.
 - **Wind is losing value.** Wind earned 93–97 % of the average price in 2016–2019 and 55 % in 2025. It earned 65.5 % in January–November 2026, as negative prices nearly vanished. Averaging 15-minute prices to hours doesn't explain that.
-- **The forecast is 4–21 % behind Fingrid's.** A day-ahead consumption forecast with real temperature and wind forecasts has an MAE of 315 MW against Fingrid's 261 MW in 2025, and 339 against 327 MW in 2026. It under-forecasts, and predicting the change from the last known day halves that bias. Next steps: adopt that change, and price the remaining error with imbalance prices.
+- **The consumption forecast is 5–18 % behind Fingrid's on average, and level with it at the peak.** Made at noon on D−1 from real temperature and wind forecasts, it has an MAE of 308 MW against Fingrid's 261 MW in 2025, and 343 against 327 MW in 2026; at each day's peak hour in 2026 it is slightly better (402 against 410 MW). Predicting the change from the last known day instead of the level halves its under-forecast, to Fingrid's level. Next step: price the remaining error with imbalance prices.
 
 ## Findings
 
@@ -42,94 +42,85 @@ Both matter at once: in every temperature band the median price falls steadily a
 
 ### 4. A day-ahead forecast of hourly consumption
 
-**Setup:** the forecast for day D is made at **12:00 Finnish time on day D−1**, an hour before the day-ahead auction closes (12:00 CET = 13:00 Finnish time), for all 24 hours of D. Only data known by then is used:
-- consumption from 48 hours or more before the target hour (a test checks this);
-- the calendar, including Finnish public holidays;
-- temperature, in four versions:
-  - **observed:** the actual temperature of the hour, a perfect weather forecast. It is a reference, not a bound: a biased real forecast can score better by chance (see below);
-  - **temperature forecast:** an archived ECMWF forecast, averaged over 14 towns south of 64° N, as a deployed model would get. Open-Meteo's archive keeps, for each hour, the value forecast about two days earlier; every run behind it was out before noon on D−1. The towns are not the weather stations, and the gap between them changes with the season (−0.9 °C in January, +0.4 °C in June), so the forecast is corrected by its average miss against the stations at the same hour over the previous 30 days, ending 48 hours before the hour. Only observations known at noon on D−1 are used, and a test checks this. The model is trained on observed temperature and given the forecast only when predicting, because the archive starts in December 2024;
-  - **naive:** the temperature 48 hours earlier, which anyone has at noon on D−1;
-  - **none:** no temperature input.
-- optionally wind, in two versions:
-  - **wind forecast:** Fingrid's day-ahead wind power forecast. Fingrid says it is made at 12:00 EET on D−1. That is 12:00 Finnish time in winter; if EET is meant literally, it is 13:00 in summer, at the auction close and an hour after this forecast's stated time. So in summer it is usable for a forecast made at gate closure, not for one made at noon;
-  - **observed wind:** the measured output of the hour, the perfect-wind upper bound.
+**Setup:** the forecast for day D is made at **12:00 Finnish time on day D−1**, an hour before the day-ahead auction closes (12:00 CET = 13:00 Finnish time), for all 24 hours of D. It uses only what is known by then:
+- **consumption** from 48 hours or more before the target hour (a test checks this);
+- **the calendar**, including Finnish public holidays;
+- **a temperature forecast:** an archived ECMWF forecast from [Open-Meteo](https://open-meteo.com), averaged over 14 towns south of 64° N. For each hour it is the value forecast about two days earlier, so every model run behind it was out before noon on D−1. The towns aren't the weather stations, and the gap between them changes with the season (−0.9 °C in January, +0.4 °C in June). So the forecast is corrected by its average miss against the stations at the same hour over the previous 30 days, ending 48 hours before the hour (a test checks that no later observation is used). The forecast archive starts in December 2024, so the model is trained on observed temperature and given the forecast only when predicting;
+- **Fingrid's day-ahead wind power forecast.** Fingrid says it is made at 12:00 EET on D−1: 12:00 Finnish time in winter, but, if EET is meant literally, 13:00 in summer. In summer it is then available at gate closure but not at noon.
 
-**Training and testing:** the models are trained on 2017–2024 and tested on 2025 and on January–November 2026. They are retrained at the start of every test month, as a model in use would be, on the data known at noon on the day before the month's first day (a test checks this). Every row below is scored on the same hours. 2025 is a full year and 2026 lacks December, so the two periods aren't directly comparable.
+**The model:** gradient boosting that predicts the *change* from the last known level, the mean of the 24 hours ending 48 hours before the hour, rather than consumption itself. A model that predicts the level is pulled toward the older, lower years and under-forecasts about twice as much (see the experiments below). The models are trained on 2017–2024 and tested on 2025 and January–November 2026. They are retrained at the start of every test month on the data known at noon on the day before the month's first day (a test checks this).
 
-**The benchmark** is Fingrid's own day-ahead consumption forecast, published on the same schedule as its wind forecast and made with real weather forecasts.
+**For comparison**, the same model with less or more information:
+- no temperature, or a **naive** one (the temperature 48 hours earlier);
+- **observed** temperature and observed wind: what a perfect weather forecast would give. This is a reference, not a bound: a biased forecast can score better by chance.
 
-Gradient boosting. On MAE the linear model is worse in every version except one; on RMSE it is better in some. All rows are in [`results/forecast_scores.csv`](results/forecast_scores.csv).
+**The benchmark** is Fingrid's own day-ahead consumption forecast, published on the same schedule as its wind forecast. Every row is scored on the same hours. 2025 is a full year and 2026 lacks December, so the two periods aren't directly comparable. A linear model does worse on MAE in every version but one. All rows, including the linear model, are in [`results/forecast_scores.csv`](results/forecast_scores.csv), and a test checks this table against it.
 
 | Test period | Model and inputs | MAE (MW) | RMSE (MW) | MAPE | Bias (MW) | Peak-hour MAE (MW) |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | 2025 | same hour last week | 556 | 737 | 5.6 % | −23 | 585 |
 | 2025 | same hour two days earlier | 521 | 670 | 5.4 % | −10 | 581 |
 | 2025 | **Fingrid's forecast** | **261** | **331** | **2.7 %** | −49 | **332** |
-| 2025 | no temperature | 403 | 532 | 4.1 % | −44 | 448 |
-| 2025 | naive temperature | 399 | 524 | 4.0 % | −44 | 437 |
-| 2025 | naive temperature + wind forecast | 381 | 499 | 3.9 % | −39 | 415 |
-| 2025 | observed temperature | 348 | 447 | 3.5 % | −141 | 417 |
-| 2025 | observed temperature + wind forecast | 307 | 389 | 3.1 % | −87 | 360 |
-| 2025 | observed temperature + observed wind | 307 | 389 | 3.1 % | −89 | 351 |
-| 2025 | temperature forecast | 357 | 459 | 3.6 % | −145 | 432 |
-| 2025 | temperature forecast + wind forecast | 315 | 402 | 3.2 % | −90 | 372 |
+| 2025 | no temperature | 410 | 540 | 4.2 % | −41 | 459 |
+| 2025 | naive temperature | 401 | 525 | 4.1 % | −28 | 436 |
+| 2025 | temperature forecast | 351 | 452 | 3.6 % | −111 | 429 |
+| 2025 | **temperature forecast + wind forecast** (this project's forecast) | 308 | 394 | 3.2 % | −42 | 354 |
+| 2025 | observed temperature | 345 | 443 | 3.5 % | −110 | 418 |
+| 2025 | observed temperature + wind forecast | 302 | 384 | 3.1 % | −42 | 342 |
+| 2025 | observed temperature + observed wind | 302 | 384 | 3.1 % | −46 | 337 |
 | 2026 Jan–Nov | same hour last week | 681 | 918 | 6.6 % | −9 | 710 |
 | 2026 Jan–Nov | same hour two days earlier | 571 | 755 | 5.7 % | 7 | 630 |
 | 2026 Jan–Nov | **Fingrid's forecast** | **327** | **428** | **3.2 %** | −52 | **410** |
-| 2026 Jan–Nov | no temperature | 482 | 675 | 4.6 % | −195 | 571 |
-| 2026 Jan–Nov | naive temperature | 472 | 652 | 4.5 % | −213 | 574 |
-| 2026 Jan–Nov | naive temperature + wind forecast | 446 | 643 | 4.2 % | −177 | 526 |
-| 2026 Jan–Nov | observed temperature | 426 | 558 | 4.2 % | −221 | 523 |
-| 2026 Jan–Nov | observed temperature + wind forecast | 337 | 445 | 3.3 % | −132 | 407 |
-| 2026 Jan–Nov | observed temperature + observed wind | 331 | 436 | 3.2 % | −121 | 400 |
-| 2026 Jan–Nov | temperature forecast | 428 | 560 | 4.2 % | −224 | 525 |
-| 2026 Jan–Nov | temperature forecast + wind forecast | 339 | 449 | 3.3 % | −134 | 411 |
+| 2026 Jan–Nov | no temperature | 480 | 671 | 4.6 % | −180 | 572 |
+| 2026 Jan–Nov | naive temperature | 463 | 646 | 4.4 % | −163 | 550 |
+| 2026 Jan–Nov | temperature forecast | 416 | 550 | 4.1 % | −146 | 495 |
+| 2026 Jan–Nov | **temperature forecast + wind forecast** (this project's forecast) | 343 | 457 | 3.4 % | −61 | 402 |
+| 2026 Jan–Nov | observed temperature | 415 | 547 | 4.0 % | −146 | 492 |
+| 2026 Jan–Nov | observed temperature + wind forecast | 342 | 453 | 3.4 % | −62 | 400 |
+| 2026 Jan–Nov | observed temperature + observed wind | 333 | 441 | 3.3 % | −47 | 387 |
 
 ![Forecasts in the week of the 2026 consumption peak](docs/images/forecast-peak-week.png)
 
 **What the results show:**
-- **Fingrid's forecast is clearly better.** With the temperature forecast and the wind forecast, this model is 21 % worse in 2025 (315 against 261 MW) and 4 % worse in 2026 (339 against 327 MW). At the daily peak hour it is level with Fingrid in 2026 (411 against 410 MW).
-- **A real temperature forecast costs a little over a perfect one.** Replacing observed temperature with the corrected forecast adds 9 MW of MAE in 2025 and 1 MW in 2026 (with the wind forecast: 8 and 2 MW). After the correction the forecast misses the station mean by 0.63 °C on average, most in January and February (0.87 °C). So the weather forecast explains a small part of the gap to Fingrid in 2025 and almost none in 2026.
-- **How the forecast is matched to the stations matters as much as its age.** Uncorrected, the forecast misses the station mean by 0.80 °C and is 0.9 °C too cold in January, yet it scores *better* than observed temperature (305 and 331 MW with the wind forecast). Its cold winter bias happens to offset the model's own under-forecast; that is luck, not skill. A forecast about one day old scores the same as the two-day-old one within noise (313 and 341 MW), even though for most hours of D it comes from runs made after noon on D−1, so it is optimistic. All these rows are in `forecast_scores.csv`.
-- **Most of the gain over "same hour last week" comes from the 48-hour lags and the calendar, not from temperature.** The naive temperature adds almost nothing over no temperature (3–10 MW). The value of temperature is in a forecast of it: the temperature forecast cuts MAE by about another 40–45 MW.
-- **Wind matters as much as temperature, and Fingrid's wind forecast is nearly as good as knowing the wind.** With observed temperature, the wind forecast cuts MAE by 42 MW in 2025 and 90 MW in 2026. Observed wind would cut it to 307 and 331 MW, almost the same.
-- **The models under-forecast, and the error follows wind and low prices.** Gradient boosting with observed temperature predicts 141 MW too little in 2025 and 221 MW in 2026. Split by the wind and price of the hour (known only afterwards, so this is diagnosis, not an input):
+- **Fingrid's forecast is better on average, but not at the peak.** This project's forecast is 18 % worse in 2025 (308 against 261 MW) and 5 % worse in 2026 (343 against 327 MW). At each day's peak hour it is behind in 2025 (354 against 332 MW) and slightly ahead in 2026 (402 against 410 MW). Its bias is about the same as Fingrid's (2026: −61 against −52 MW).
+- **The lags and the calendar do most of the work.** They take MAE from 521–571 MW ("same hour two days earlier") to 410–480 MW. The naive temperature adds 9–18 MW, and the temperature forecast another 46–51 MW.
+- **A real temperature forecast is nearly as good as a perfect one.** With the wind forecast, replacing observed temperature with the forecast costs 7 MW of MAE in 2025 and nothing in 2026. After the correction, the forecast misses the station mean by 0.63 °C on average, most in January and February (0.87 °C). Uncorrected it misses by 0.80 °C and runs 0.9 °C cold in January, yet scores as well (305 and 341 MW): its cold bias pushes winter forecasts up, offsetting the model's remaining under-forecast. A forecast about one day old scores the same (306 and 344 MW), although for most hours of D it comes from runs made after noon on D−1. Both rows are in the CSV.
+- **Wind matters as much as temperature, and Fingrid's wind forecast is almost as good as knowing the wind.** The wind forecast cuts MAE by 42 MW in 2025 and 73 MW in 2026. With observed temperature, knowing the actual wind would save nothing more in 2025 and 9 MW in 2026.
+- **What's left of the error follows wind and price.** Split by the wind and price of the hour, which are known only afterwards (diagnosis, not inputs):
 
-  | Mean error (MW), observed temperature | 2025 | 2026 Jan–Nov |
+  | Mean error (MW), this project's forecast | 2025 | 2026 Jan–Nov |
   | --- | ---: | ---: |
-  | calmest quarter of hours → windiest quarter | +202 → −484 | +126 → −688 |
-  | price 0–10 €/MWh | −355 | −490 |
-  | price above 100 €/MWh | +304 | +105 |
+  | calmest quarter of hours → windiest quarter | +215 → −253 | +158 → −336 |
+  | price 0–10 €/MWh | −200 | −238 |
+  | price above 100 €/MWh | +326 | +230 |
 
-  - Windy, cheap hours have more consumption than the model expects. One explanation that fits is demand that runs when power is cheap: electric boilers in district heating, flexible industry and batteries. Another, smaller one is that wind makes buildings lose heat faster. Fingrid's consumption is production plus net imports, so all of it counts. Neither has been verified.
-  - The wind forecast removes part of this (2026 windiest quarter: −688 → −393 MW; bias −221 → −132 MW), and observed wind removes no more (−121 MW). The rest follows price, which the model can't know at noon on D−1.
-  - The split by hour of day is small (2026: −249 MW at night, −217 MW in the day). The worst months are December, November and April in 2025, and March, November and January in 2026. In 2025 the model over-forecasts the hours below −10 °C (+152 MW); in 2026 it under-forecasts them (−336 MW).
-- **The 2026 peak:** the highest hour in this data, which starts in 2016, was 8 January 2026 at 17:00 Finnish time: 15,459 MW at −14.5 °C (the previous highest was 15,105 MW). The highest day was 9 January. On 8–10 January the model with observed temperature under-forecast by 1,323 MW on average (1,814 MW in the worst hour).
+  - Windy, cheap hours have more consumption than the model expects, and calm, expensive ones less. One explanation that fits is demand that runs when power is cheap: electric boilers in district heating, flexible industry and batteries. Fingrid's consumption is production plus net imports, so all of it counts. This hasn't been verified.
+  - Without the wind forecast, the windiest quarter is off by −456 and −598 MW. Observed wind would leave −241 and −270 MW, so the rest follows price, which the model can't know at noon on D−1.
+  - The worst months are December, February and November in 2025, and March, November and January in 2026.
+- **The 2026 peak:** the highest hour in this data, which starts in 2016, was 8 January 2026 at 17:00 Finnish time: 15,459 MW at −14.5 °C (the previous highest was 15,105 MW). The highest day was 9 January. On 8–10 January the forecast was 969 MW short on average (1,862 MW in the worst hour); Fingrid's forecast also stayed below it (its highest forecast for 2026 was 14,376 MW).
   - **It isn't a lack of cold days in training:** 2017–2024 includes hours down to −23.9 °C, colder than any hour in 2026 (−22.0 °C).
-  - **It isn't a cap on the model either:** its highest forecast for 2026 was 14,130 MW, well below the highest hour it was trained on (14,996 MW). It simply expected less consumption at those temperatures than there was.
-  - **Consumption at a given temperature had grown:** section 1 shows the temperature-adjusted level of 2025 above every training year. A model trained mostly on lower years expects too little at the same temperature, which fits the under-forecast in 2026.
+  - **It isn't a cap on the model either:** its highest forecast for 2026 was 14,838 MW, below the highest hour it was trained on (14,996 MW). It expected less consumption at those temperatures than there was.
+  - **Consumption at a given temperature had grown:** section 1 shows the temperature-adjusted level of 2025 above every training year.
 
-**Experiments on the bias.** `python -m fi_power_weather.experiments` changes one thing at a time in the model with forecast inputs (temperature forecast and wind forecast), scored on the same hours. Its numbers are in [`results/bias_experiments.csv`](results/bias_experiments.csv), not in `results.json`. The wind forecast may only be published at gate closure in summer, so this model fits a forecast made then, not at noon.
+**Experiments on the model.** `python -m fi_power_weather.experiments` changes one thing at a time in this project's forecast and scores it on the same hours. Its numbers are in [`results/bias_experiments.csv`](results/bias_experiments.csv), and a test checks this table against it.
 
 | Experiment | 2025 MAE | 2025 bias | 2025 peak-hour MAE | 2026 MAE | 2026 bias | 2026 peak-hour MAE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| as in the table above (temperature forecast + wind forecast) | 315 | −90 | 372 | 339 | −134 | 411 |
-| **predict the change from the last known day** | 308 | −42 | 354 | 343 | −61 | 402 |
-| … and no day-of-year inputs | 310 | −29 | 354 | 356 | −62 | 407 |
-| … and flags for a holiday 48 h and 168 h earlier | 308 | −42 | 356 | 343 | −59 | 399 |
-| flags for a holiday 48 h and 168 h earlier | 313 | −85 | 364 | 339 | −130 | 405 |
-| heating degrees from 13 °C instead of 17 °C | 316 | −89 | 371 | 340 | −135 | 412 |
-| heating degrees from 5, 13 and 17 °C | 317 | −91 | 374 | 338 | −132 | 407 |
-| drop temperature hours with fewer than 80 stations | 311 | −84 | 368 | 339 | −134 | 410 |
+| the model in the table above (temperature forecast + wind forecast) | 308 | −42 | 354 | 343 | −61 | 402 |
+| **predict the level instead of the change** (the earlier model) | 315 | −90 | 372 | 339 | −134 | 411 |
+| no day-of-year inputs | 310 | −29 | 354 | 356 | −62 | 407 |
+| flags for a holiday 48 h and 168 h earlier | 308 | −42 | 356 | 343 | −59 | 399 |
+| heating degrees from 13 °C instead of 17 °C | 309 | −43 | 357 | 343 | −62 | 401 |
+| heating degrees from 5, 13 and 17 °C | 307 | −41 | 355 | 343 | −60 | 402 |
+| drop temperature hours with fewer than 80 stations | 307 | −43 | 356 | 342 | −63 | 394 |
 
-- **Noise first:** gradient boosting holds out a random part of the training data to decide when to stop, so the same model with three other random seeds moves MAE by up to 5 MW (bias by up to 5 MW). Differences smaller than that mean nothing.
-- **Predicting the change halves the bias:** the model learns consumption minus the mean of the 24 hours ending 48 hours earlier, with the lags relative to that mean too. Over the four seeds the bias is −42 to −45 MW in 2025 (against −86 to −90 MW) and −58 to −62 MW in 2026 (against −134 to −138 MW), and the peak-hour error improves. MAE is 4–6 MW better in 2025 and 2–3 MW worse in 2026, close to the noise. A model that predicts the level is pulled toward the older, lower years; one that predicts the change follows the recent level.
-- **Dropping the day-of-year inputs as well** removes a little more bias but costs 13 MW of MAE in 2026.
-- **The rest is within the noise:** the holiday flags, other heating-degree bases and the station minimum. Gradient boosting finds its own temperature thresholds, so the heating-degree base hardly matters. Only 33 hours in the whole data have fewer than 80 stations, none in the test periods, so that row only shows how much a small change to the training data moves the result.
-- **Not tried:** temperatures as anomalies per station, or weighted by population. Both need a new export from the lakehouse. The station network grew from about 99 to 106 stations south of 64° N in 2016–2020, which could shift the mean slightly.
-- **Price:** the error split by price above is diagnosis only, to size the demand that follows price. Prices aren't known at noon on D−1, so they can't be an input.
+- **Noise first:** gradient boosting holds out a random part of the training data to decide when to stop. With three other random seeds the same model moves MAE by up to 4 MW, bias by up to 8 MW and peak-hour MAE by up to 8 MW. Smaller differences mean nothing.
+- **Predicting the level doubles the bias.** Over four seeds the bias is −86 to −90 MW in 2025 (against −42 to −45 MW) and −134 to −138 MW in 2026 (against −58 to −62 MW), and the peak-hour error is 7–18 MW worse. MAE is a few MW worse in 2025 and a few MW better in 2026. That is why the main model predicts the change.
+- **Dropping the day-of-year inputs** removes a little more bias in 2025 but costs 13 MW of MAE in 2026.
+- **The rest is within the noise:** holiday flags for the lagged hours, other heating-degree bases and a minimum station count. Gradient boosting finds its own temperature thresholds, so the heating-degree base hardly matters. Only 33 hours in the whole data have fewer than 80 stations, none in the test periods.
+- **Not tried:** temperatures as anomalies per station, or weighted by population. Both need a new export from the lakehouse.
 
-`results.json` saves the other numbers in this section. A test checks the table against `results/forecast_scores.csv`.
+`results.json` saves the other numbers in this section.
 
 ### 5. What wind is worth, and why negative prices nearly vanished in 2026
 
@@ -154,7 +145,7 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 - **The risk is in cold, calm hours, and in their tail.** In 2024 to November 2026, below −10 °C with little wind, the median price was €148/MWh, one hour in ten was above €315/MWh, and the highest was €1,896/MWh. With the most wind, the same temperatures had a median of €81/MWh and a 90th percentile of €132/MWh. A short position on a cold, calm day is the expensive one.
 - **Wind is a candidate input for a price model, not a price forecast by itself.** The price association with wind is strongest when residual load is high. Fingrid's wind forecast misses by 423–438 MW on average (2025–2026), and in summer it may only be published at gate closure. A price model built on it would need its own out-of-sample test, which this project doesn't do.
 - **Don't value wind at the baseload price.** In 2025 wind earned 55 % of it: valuing a PPA or portfolio at the average price would overstate wind revenue by about 80 % (€40 against €22/MWh). The capture rate moves a lot from year to year (55 % → 65.5 %).
-- **A biased consumption forecast costs money even when its MAE is good.** A forecast that is 134 MW short on average (the model with forecast inputs, 2026) has to buy that energy back later in intraday or imbalance markets. Being short in windy, cheap hours costs little. Being short on the coldest days costs a lot: on 8–10 January 2026 the model with observed temperature was 1,323 MW short on average. Pricing this needs eSett imbalance prices, which aren't used here. Predicting the change from the last known day halves the bias.
+- **When a forecast misses matters as much as how much.** A consumption forecast that is short has to buy the rest later in intraday or imbalance markets. This project's forecast is short most in windy, cheap hours, where that costs little, and was 969 MW short on 8–10 January 2026, where it costs a lot. Predicting the level instead of the change would have doubled the average shortfall (section 4). Pricing the error needs eSett imbalance prices, which aren't used here.
 - **15-minute prices do differ within the hour.** Since October 2025 the most and least expensive quarters of an hour differ by €7.4/MWh at the median and €41.7/MWh at the 90th percentile, and by more than €10/MWh in 43 % of hours. That spread is what batteries and flexible load can earn by shifting within the hour.
 
 ## How the data is handled
