@@ -42,7 +42,7 @@ EXPERIMENTS = {  # name: (numeric inputs, predict the change)
     "heating degree base 13 °C": (_num(add=["hdd13"], drop=["hdd"]), True),
     "heating degree bases 5, 13 and 17 °C": (_num(add=["hdd5", "hdd13"]), True),
 }
-README_LABELS = {  # experiment: its row label in the README table
+README_LABELS = {  # experiment: its row label in the docs/forecast.md table
     "baseline": "the model in the table above (temperature forecast + wind forecast)",
     "predict the level": "**predict the level instead of the change** (the earlier model)",
     "no day-of-year": "no day-of-year inputs",

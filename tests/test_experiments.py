@@ -38,14 +38,14 @@ def test_experiment_baseline_is_the_main_model(monkeypatch):
     pd.testing.assert_series_equal(ours, main, check_names=False)
 
 
-def test_readme_experiment_table_matches_results():
+def test_experiment_table_matches_results():
     root = Path(__file__).resolve().parents[1]
     csv = root / "results" / "bias_experiments.csv"
     if not csv.exists():
         pytest.skip("no results")
     r = pd.read_csv(csv)
     r = r[r.seed == 0].set_index(["period", "experiment"])
-    lines = (root / "README.md").read_text(encoding="utf-8").splitlines()
+    lines = (root / "docs" / "forecast.md").read_text(encoding="utf-8").splitlines()
 
     def fmt(x):
         return f"{x:.0f}".replace("-", "−")
