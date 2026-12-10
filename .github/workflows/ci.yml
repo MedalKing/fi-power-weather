@@ -1,5 +1,5 @@
-# Runs on ci-runner-01 (self-hosted, a fresh runner container per job). Private repo only:
-# before the repo goes public, switch runs-on back to ubuntu-latest.
+# Runs on GitHub-hosted runners. The repo is public, so it must not use a self-hosted runner:
+# a pull request from a fork could run its own code there.
 name: CI
 
 on:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
