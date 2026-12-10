@@ -90,6 +90,8 @@ def price_grid(df, out):
     h = h.assign(w=pd.cut(h.wind_mw, wind_bins, labels=wind_lab), t=pd.cut(h.temp_south_c, temp_bins, labels=temp_lab))
     med = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc="median", observed=False)
     neg = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc=lambda s: (s < 0).mean() * 100, observed=False)
+    p90 = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc=lambda s: s.quantile(0.9), observed=False)
+    top = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc="max", observed=False)
     n = h.pivot_table(index="t", columns="w", values="price_eur_mwh", aggfunc="size", observed=False)
     fig, ax = plt.subplots(figsize=(7, 3.8))
     ax.imshow(med.values, cmap="YlOrBr", aspect="auto", vmin=0, vmax=np.nanmax(med.values))
@@ -103,7 +105,8 @@ def price_grid(df, out):
     ax.set_title("Median day-ahead price, EUR/MWh, by temperature and wind (2024 – Nov 2026)", loc="left", color=INK, fontsize=10)
     fig.text(0.01, 0.01, SOURCES + "; prices: Nord Pool via sahkotin.fi", color=MUTED, fontsize=7)
     fig.tight_layout(rect=(0, 0.03, 1, 1)); fig.savefig(out); plt.close(fig)
-    return {"hours": int(len(h)), "median_eur_mwh": med.round(1).to_dict(orient="index"),
+    return {"hours": int(len(h)), "first_hour_utc": str(h.index[0]), "median_eur_mwh": med.round(1).to_dict(orient="index"),
+            "p90_eur_mwh": p90.round(1).to_dict(orient="index"), "max_eur_mwh": top.round(1).to_dict(orient="index"),
             "negative_price_pct": neg.round(1).to_dict(orient="index")}
 
 
@@ -124,6 +127,116 @@ def yearly(df, out):
              color=MUTED, fontsize=7)
     fig.tight_layout(rect=(0, 0.04, 1, 1)); fig.savefig(out); plt.close(fig)
     return y.round(2).to_dict(orient="index")
+
+
+MARKET_YEARS = {2023: "#b6d4fb", 2024: "#5a9bf0", 2025: BLUE, 2026: "#0a3069"}  # one hue, light to dark by year
+
+
+def _ols(y, X):
+    return np.linalg.lstsq(X, y, rcond=None)[0]
+
+
+RESIDUAL_BANDS_GW = ((3, 6), (6, 9), (9, 12))
+
+
+def _wind_slope(h, m):
+    """Price (EUR/MWh) per GW of wind and per GW of consumption over the hours m, with hour-of-day
+    and month dummies. An association in that year's data, not a causal effect."""
+    loc = h.index.tz_convert(forecast.TZ)
+    X = np.c_[h.wind_mw[m] / 1000, h.consumption_mw[m] / 1000,
+              pd.get_dummies(loc.hour[m]).to_numpy(float), pd.get_dummies(loc.month[m]).to_numpy(float)[:, 1:]]
+    coef = _ols(h.price_eur_mwh[m].to_numpy(), X)
+    return round(float(coef[0]), 1), round(float(coef[1]), 1)
+
+
+def market(df, quarters, out):
+    """Wind capture rate by year, price against residual load (consumption - wind), the price
+    association with wind (overall and by residual-load band), and negative prices and
+    within-hour spreads in the 15-minute prices. Years are UTC years, as in yearly();
+    comparisons with 2026 use January-November of both years."""
+    h = df.dropna(subset=["price_eur_mwh", "wind_mw", "consumption_mw"])
+    yr = h.index.year
+    capture = (h.wind_mw * h.price_eur_mwh).groupby(yr).sum() / h.wind_mw.groupby(yr).sum()
+    mean = h.price_eur_mwh.groupby(yr).mean()
+    rate = (capture / mean * 100)
+    resid_all = (h.consumption_mw - h.wind_mw) / 1000
+    per_gw, by_band = {}, {}
+    for y in MARKET_YEARS:
+        m = yr == y
+        w, c = _wind_slope(h, m)
+        per_gw[y] = {"wind": w, "consumption": c}
+        by_band[y] = {f"{lo}-{hi} GW": _wind_slope(h, m & (resid_all >= lo) & (resid_all < hi))[0] for lo, hi in RESIDUAL_BANDS_GW}
+    jan_nov = h[h.index.month <= 11]
+    jy = jan_nov.index.year
+    windy_jn = jan_nov[jan_nov.wind_mw > 5000]
+    jan_nov_stats = {
+        "mean_consumption_mw": jan_nov.consumption_mw.groupby(jy).mean().round(0).to_dict(),
+        "wind_capture_rate_pct": ((jan_nov.wind_mw * jan_nov.price_eur_mwh).groupby(jy).sum() / jan_nov.wind_mw.groupby(jy).sum()
+                                  / jan_nov.price_eur_mwh.groupby(jy).mean() * 100).round(1).to_dict(),
+        "hours_wind_above_5gw": windy_jn.groupby(windy_jn.index.year).size().to_dict(),
+        "mean_consumption_wind_above_5gw_mw": windy_jn.consumption_mw.groupby(windy_jn.index.year).mean().round(0).to_dict(),
+        "median_price_wind_above_5gw_eur_mwh": windy_jn.price_eur_mwh.groupby(windy_jn.index.year).median().round(1).to_dict(),
+        "negative_pct_wind_above_5gw": windy_jn.price_eur_mwh.groupby(windy_jn.index.year).apply(lambda s: (s < 0).mean() * 100).round(1).to_dict(),
+        "price_at_most_5_eur_mwh_pct": jan_nov.price_eur_mwh.groupby(jy).apply(lambda s: (s <= 5).mean() * 100).round(1).to_dict(),
+        "negative_pct": jan_nov.price_eur_mwh.groupby(jy).apply(lambda s: (s < 0).mean() * 100).round(1).to_dict()}
+    neg_by_month = (h.price_eur_mwh < 0).groupby([yr, h.index.month]).mean() * 100
+    resid = (h.consumption_mw - h.wind_mw) / 1000
+    bins = np.arange(2, 15.01, 0.5)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.2), gridspec_kw={"width_ratios": [1, 1.4]})
+    lab = [str(i) if i < 2026 else "2026*" for i in rate.index]
+    a1.bar(lab, rate, color=GREEN)
+    a1.axhline(100, color=MUTED, lw=0.8)
+    a1.set_ylim(0, 110)
+    a1.set_title("Wind capture rate: price wind earns ÷ mean price (%)", loc="left", color=INK, fontsize=10)
+    a1.tick_params(axis="x", rotation=60)
+    a1.grid(axis="x", visible=False)
+    curves = {}
+    for y, color in MARKET_YEARS.items():
+        m = yr == y
+        med = h.price_eur_mwh[m].groupby(pd.cut(resid[m], bins), observed=True).agg(["median", "size"])
+        med = med[med["size"] >= 50]
+        x = [iv.mid for iv in med.index]
+        curves[y] = {f"{xi:.2f}": round(float(v), 1) for xi, v in zip(x, med["median"], strict=True)}
+        a2.plot(x, med["median"], color=color, lw=2, label="2026*" if y == 2026 else str(y))
+    a2.legend(frameon=False, loc="upper left")
+    a2.set_xlabel("Residual load: consumption − wind power (GW)")
+    a2.set_ylabel("Median day-ahead price (EUR/MWh)")
+    a2.set_title("Price rises with the load that wind leaves for other plants", loc="left", color=INK, fontsize=10)
+    fig.text(0.01, 0.01, "* January–November. Bins of 0.5 GW with at least 50 hours.   Data: Fingrid (CC BY 4.0); "
+             "prices: Nord Pool via sahkotin.fi", color=MUTED, fontsize=7)
+    fig.tight_layout(rect=(0, 0.04, 1, 1)); fig.savefig(out); plt.close(fig)
+    windy = h[h.wind_mw > 5000]
+    wy = windy.index.year
+    res = {"wind_capture_price_eur_mwh": capture.round(2).to_dict(), "wind_capture_rate_pct": rate.round(1).to_dict(),
+           "mean_price_eur_mwh": mean.round(2).to_dict(),
+           "price_per_gw_eur_mwh": per_gw, "price_per_gw_wind_by_residual_load_eur_mwh": by_band,
+           "january_to_november": jan_nov_stats,
+           "negative_price_pct_by_month": {int(y): {int(mo): round(float(v), 1) for (yy, mo), v in neg_by_month.items() if yy == y}
+                                           for y in (2025, 2026)},
+           "wind_forecast_error_mw": {
+               y: {"mae": round(float((df.wind_forecast_mw - df.wind_mw)[df.index.year == y].abs().mean()), 0),
+                   "bias": round(float((df.wind_forecast_mw - df.wind_mw)[df.index.year == y].mean()), 0)}
+               for y in (2025, 2026)} if "wind_forecast_mw" in df else None,
+           "median_price_by_residual_load_gw": curves,
+           "hours_wind_above_5gw": {
+               "hours": windy.groupby(wy).size().to_dict(),
+               "median_price_eur_mwh": windy.price_eur_mwh.groupby(wy).median().round(1).to_dict(),
+               "negative_pct": windy.price_eur_mwh.groupby(wy).apply(lambda s: (s < 0).mean() * 100).round(1).to_dict(),
+               "mean_consumption_mw": windy.consumption_mw.groupby(wy).mean().round(0).to_dict()},
+           "price_at_most_5_eur_mwh_pct": h.price_eur_mwh.groupby(yr).apply(lambda s: (s <= 5).mean() * 100).round(1).to_dict()}
+    q = None if quarters is None else quarters[quarters.index <= h.index[-1] + pd.Timedelta(minutes=45)].dropna()
+    if q is not None and len(q):
+        hourly = df.price_eur_mwh[(df.index >= q.index[0]) & (df.index <= q.index[-1])].dropna()
+        spread = q.groupby(q.index.floor("h")).agg(lambda s: s.max() - s.min())
+        res["since_15_minute_products"] = {
+            "within_hour_spread_eur_mwh": {"mean": round(float(spread.mean()), 1), "median": round(float(spread.median()), 1),
+                                           "p90": round(float(spread.quantile(0.9)), 1),
+                                           "hours_above_10_pct": round(float((spread > 10).mean() * 100), 1)},
+            "first_quarter_utc": str(q.index[0]), "quarters": int(len(q)),
+            "negative_quarters_pct": round(float((q < 0).mean() * 100), 2),
+            "negative_hourly_means_pct": round(float((hourly < 0).mean() * 100), 2),
+            "hours_with_a_negative_quarter_pct": round(float((q < 0).groupby(q.index.floor("h")).max().mean() * 100), 2)}
+    return res
 
 
 GBM_OBS = "gradient boosting, observed temperature"
@@ -225,6 +338,7 @@ def main():
         "heating_curve": heating_curve(df, IMG / "heating-curve.png"),
         "price_by_temperature_and_wind": price_grid(df, IMG / "price-temperature-wind.png"),
         "yearly": yearly(df, IMG / "yearly-wind-negative-prices.png"),
+        "market": market(df, data.quarter_prices(), IMG / "wind-value-residual-load.png"),
         "temperature_forecast_error": temperature_forecast_error(df) if "om_temp_c" in df else None,
         "forecast_scores": scores.round(2).to_dict(orient="records"),
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
