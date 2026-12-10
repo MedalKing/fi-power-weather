@@ -2,9 +2,9 @@
 
 Source: eSett Open Data (https://opendata.esett.com), EXP14 single balance prices for
 the Finnish market balance area. eSett's terms say the data "is public for everyone and
-does not require any authorization", but name no licence, so the prices are not
-committed to this repository; run this script to fetch them. It makes one request per
-month. Since November 2021 the Nordic imbalance settlement uses a single price: a
+does not require any authorization", and name no licence. The file is not committed
+to this repository: its two columns together give back Nord Pool's day-ahead prices.
+Run this script to fetch it; it makes one request per month, from Finnish midnight. Since November 2021 the Nordic imbalance settlement uses a single price: a
 balance responsible party that is short buys at the same price that one that is long
 sells at. eSett also publishes the difference between that price and the day-ahead price.
 """
@@ -12,11 +12,13 @@ import csv
 import json
 import sys
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 URL = "https://api.opendata.esett.com/EXP14/Prices?start={start}&end={end}&mba=10YFI_1________U"
 FIRST, LAST = "2025-01", "2026-12"  # the forecast's test periods, 2025 and January-November 2026
+TZ = "Europe/Helsinki"
 
 
 def months(first=FIRST, last=LAST):
@@ -45,11 +47,20 @@ def to_rows(records):
     return rows
 
 
+def utc_start(month):
+    """The UTC instant of midnight Finnish time at the start of month 'YYYY-MM', in eSett's format.
+
+    The test periods are Finnish calendar days, so a month in UTC would miss their first
+    two or three hours."""
+    t = datetime(*map(int, month.split("-")), 1, tzinfo=ZoneInfo(TZ)).astimezone(timezone.utc)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def main(out="data/raw/fi_imbalance_prices_15min.csv", first=FIRST, last=LAST):
     ms = months(first, last)
     rows = []
     for a, b in zip(ms, ms[1:], strict=False):
-        req = urllib.request.Request(URL.format(start=f"{a}-01T00:00:00.000Z", end=f"{b}-01T00:00:00.000Z"),
+        req = urllib.request.Request(URL.format(start=utc_start(a), end=utc_start(b)),
                                      headers={"User-Agent": "fi-power-weather"})
         with urllib.request.urlopen(req, timeout=120) as resp:
             got = json.load(resp) if resp.status == 200 else []

@@ -69,8 +69,6 @@ def _gbm(num, seed=0):
                                          categorical_features=[len(num), len(num) + 1])
 
 
-
-
 def fit_predict(train_x, test_x, num, relative, seed=0):
     """Monthly refit as in forecast._fit_predict; with relative=True the model learns
     target - cons_24h_lag48 and the level is added back to its prediction."""

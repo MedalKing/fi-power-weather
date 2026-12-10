@@ -61,7 +61,10 @@ def imbalance_quarters(raw=RAW):
     if not path.exists():
         return None
     q = pd.read_csv(path)
-    return q.set_index(pd.to_datetime(q.pop("ts_utc"), utc=True))
+    q = q.set_index(pd.to_datetime(q.pop("ts_utc"), utc=True))
+    if q.index.duplicated().any() or (q.index != q.index.floor("15min")).any():
+        raise ValueError(f"{path}: timestamps are not unique quarter-hours")
+    return q
 
 
 def fingrid_quality(derived=DERIVED):

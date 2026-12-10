@@ -1437,19 +1437,19 @@
   },
   "imbalance_cost": {
     "2025": {
-      "hours": 8758,
-      "hours_without_four_quarters": 2,
-      "spread_mean_eur_mwh": -1.81,
-      "spread_mean_abs_eur_mwh": 60.8,
+      "hours": 8760,
+      "hours_without_four_quarters": 0,
+      "spread_mean_eur_mwh": -1.82,
+      "spread_mean_abs_eur_mwh": 65.9,
       "spread_mean_by_observed_wind_quartile": {
         "calmest quarter": 0.7,
-        "2nd": 8.6,
+        "2nd": 8.5,
         "3rd": -10.0,
         "windiest quarter": -6.5
       },
       "spread_mean_by_observed_price_eur_mwh": {
         "below 0": -34.5,
-        "0-10": 3.2,
+        "0-10": 3.1,
         "10-50": 13.9,
         "50-100": -6.3,
         "above 100": -25.3
@@ -1457,24 +1457,24 @@
       "quarters_with_abs_spread_above_1000": 91,
       "models": {
         "this project's forecast": {
-          "net_meur": 19.74,
+          "net_meur": 19.69,
           "net_eur_per_mwh_consumed": 0.23,
-          "gross_meur": 166.62,
+          "gross_meur": 178.81,
           "months_with_net_cost": "10 of 12",
           "daily_sd_keur": 610.0,
-          "net_when_short_meur": 2.35,
+          "net_when_short_meur": 2.31,
           "net_when_long_meur": 17.39,
-          "net_with_spread_clipped_to_500_meur": 22.16,
+          "net_with_spread_clipped_to_500_meur": 23.77,
           "net_from_mean_shortfall_x_mean_spread_meur": -0.67,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 8.19,
-            "2nd": 9.47,
+            "2nd": 9.43,
             "3rd": 3.59,
             "windiest quarter": -1.52
           },
           "net_by_observed_price_eur_mwh_meur": {
             "below 0": 6.85,
-            "0-10": -1.23,
+            "0-10": -1.27,
             "10-50": -1.6,
             "50-100": 3.24,
             "above 100": 12.48
@@ -1488,24 +1488,24 @@
           }
         },
         "the earlier model (predicts the level)": {
-          "net_meur": 20.56,
+          "net_meur": 20.52,
           "net_eur_per_mwh_consumed": 0.24,
-          "gross_meur": 166.02,
+          "gross_meur": 178.21,
           "months_with_net_cost": "9 of 12",
           "daily_sd_keur": 609.0,
-          "net_when_short_meur": 3.95,
+          "net_when_short_meur": 3.91,
           "net_when_long_meur": 16.61,
-          "net_with_spread_clipped_to_500_meur": 19.62,
+          "net_with_spread_clipped_to_500_meur": 21.06,
           "net_from_mean_shortfall_x_mean_spread_meur": -1.43,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 8.19,
-            "2nd": 12.39,
-            "3rd": 1.69,
+            "2nd": 12.36,
+            "3rd": 1.67,
             "windiest quarter": -1.7
           },
           "net_by_observed_price_eur_mwh_meur": {
             "below 0": 5.31,
-            "0-10": -0.19,
+            "0-10": -0.23,
             "10-50": 0.09,
             "50-100": 3.31,
             "above 100": 12.05
@@ -1519,24 +1519,24 @@
           }
         },
         "Fingrid's forecast": {
-          "net_meur": 16.49,
-          "net_eur_per_mwh_consumed": 0.2,
-          "gross_meur": 139.73,
+          "net_meur": 16.48,
+          "net_eur_per_mwh_consumed": 0.19,
+          "gross_meur": 150.22,
           "months_with_net_cost": "9 of 12",
           "daily_sd_keur": 557.0,
-          "net_when_short_meur": 2.86,
+          "net_when_short_meur": 2.84,
           "net_when_long_meur": 13.63,
-          "net_with_spread_clipped_to_500_meur": 17.62,
-          "net_from_mean_shortfall_x_mean_spread_meur": -0.77,
+          "net_with_spread_clipped_to_500_meur": 18.68,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.78,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 9.6,
-            "2nd": 5.91,
+            "2nd": 5.89,
             "3rd": 3.45,
             "windiest quarter": -2.47
           },
           "net_by_observed_price_eur_mwh_meur": {
             "below 0": 6.4,
-            "0-10": -1.62,
+            "0-10": -1.63,
             "10-50": -1.27,
             "50-100": 3.0,
             "above 100": 9.97
@@ -1550,24 +1550,24 @@
           }
         },
         "same hour two days earlier": {
-          "net_meur": 33.49,
+          "net_meur": 33.41,
           "net_eur_per_mwh_consumed": 0.4,
-          "gross_meur": 256.54,
+          "gross_meur": 277.22,
           "months_with_net_cost": "11 of 12",
           "daily_sd_keur": 735.0,
-          "net_when_short_meur": 13.49,
+          "net_when_short_meur": 13.41,
           "net_when_long_meur": 20.0,
-          "net_with_spread_clipped_to_500_meur": 29.69,
-          "net_from_mean_shortfall_x_mean_spread_meur": -0.15,
+          "net_with_spread_clipped_to_500_meur": 28.9,
+          "net_from_mean_shortfall_x_mean_spread_meur": -0.16,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 14.99,
             "2nd": 14.09,
-            "3rd": 3.84,
+            "3rd": 3.75,
             "windiest quarter": 0.58
           },
           "net_by_observed_price_eur_mwh_meur": {
             "below 0": 7.41,
-            "0-10": 7.36,
+            "0-10": 7.28,
             "10-50": 1.8,
             "50-100": 9.4,
             "above 100": 7.51
@@ -1581,24 +1581,24 @@
           }
         },
         "observed temperature + observed wind": {
-          "net_meur": 19.81,
+          "net_meur": 19.77,
           "net_eur_per_mwh_consumed": 0.23,
-          "gross_meur": 161.17,
+          "gross_meur": 173.3,
           "months_with_net_cost": "9 of 12",
           "daily_sd_keur": 562.0,
-          "net_when_short_meur": 4.24,
+          "net_when_short_meur": 4.2,
           "net_when_long_meur": 15.56,
-          "net_with_spread_clipped_to_500_meur": 23.54,
+          "net_with_spread_clipped_to_500_meur": 25.0,
           "net_from_mean_shortfall_x_mean_spread_meur": -0.73,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 8.46,
-            "2nd": 7.97,
+            "2nd": 7.93,
             "3rd": 3.34,
             "windiest quarter": 0.04
           },
           "net_by_observed_price_eur_mwh_meur": {
             "below 0": 3.23,
-            "0-10": 1.78,
+            "0-10": 1.74,
             "10-50": -1.0,
             "50-100": 3.23,
             "above 100": 12.56
@@ -1617,7 +1617,7 @@
       "hours": 8016,
       "hours_without_four_quarters": 0,
       "spread_mean_eur_mwh": -3.67,
-      "spread_mean_abs_eur_mwh": 40.8,
+      "spread_mean_abs_eur_mwh": 44.3,
       "spread_mean_by_observed_wind_quartile": {
         "calmest quarter": 5.0,
         "2nd": -0.5,
@@ -1636,12 +1636,12 @@
         "this project's forecast": {
           "net_meur": -18.02,
           "net_eur_per_mwh_consumed": -0.23,
-          "gross_meur": 122.67,
+          "gross_meur": 132.43,
           "months_with_net_cost": "1 of 11",
           "daily_sd_keur": 471.0,
           "net_when_short_meur": -19.76,
           "net_when_long_meur": 1.74,
-          "net_with_spread_clipped_to_500_meur": -14.65,
+          "net_with_spread_clipped_to_500_meur": -13.83,
           "net_from_mean_shortfall_x_mean_spread_meur": -1.79,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 2.69,
@@ -1668,12 +1668,12 @@
         "the earlier model (predicts the level)": {
           "net_meur": -28.1,
           "net_eur_per_mwh_consumed": -0.35,
-          "gross_meur": 119.86,
+          "gross_meur": 128.96,
           "months_with_net_cost": "0 of 11",
           "daily_sd_keur": 477.0,
           "net_when_short_meur": -24.62,
           "net_when_long_meur": -3.48,
-          "net_with_spread_clipped_to_500_meur": -25.37,
+          "net_with_spread_clipped_to_500_meur": -24.83,
           "net_from_mean_shortfall_x_mean_spread_meur": -3.93,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": -2.28,
@@ -1700,12 +1700,12 @@
         "Fingrid's forecast": {
           "net_meur": -16.96,
           "net_eur_per_mwh_consumed": -0.21,
-          "gross_meur": 110.66,
+          "gross_meur": 119.64,
           "months_with_net_cost": "3 of 11",
           "daily_sd_keur": 377.0,
           "net_when_short_meur": -16.49,
           "net_when_long_meur": -0.46,
-          "net_with_spread_clipped_to_500_meur": -14.38,
+          "net_with_spread_clipped_to_500_meur": -14.0,
           "net_from_mean_shortfall_x_mean_spread_meur": -1.51,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 1.61,
@@ -1732,12 +1732,12 @@
         "same hour two days earlier": {
           "net_meur": -13.94,
           "net_eur_per_mwh_consumed": -0.17,
-          "gross_meur": 195.46,
+          "gross_meur": 212.01,
           "months_with_net_cost": "5 of 11",
           "daily_sd_keur": 672.0,
           "net_when_short_meur": -17.86,
           "net_when_long_meur": 3.92,
-          "net_with_spread_clipped_to_500_meur": -11.8,
+          "net_with_spread_clipped_to_500_meur": -11.03,
           "net_from_mean_shortfall_x_mean_spread_meur": 0.2,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 3.76,
@@ -1764,12 +1764,12 @@
         "observed temperature + observed wind": {
           "net_meur": -12.71,
           "net_eur_per_mwh_consumed": -0.16,
-          "gross_meur": 121.97,
+          "gross_meur": 131.57,
           "months_with_net_cost": "2 of 11",
           "daily_sd_keur": 474.0,
           "net_when_short_meur": -17.78,
           "net_when_long_meur": 5.07,
-          "net_with_spread_clipped_to_500_meur": -9.81,
+          "net_with_spread_clipped_to_500_meur": -8.98,
           "net_from_mean_shortfall_x_mean_spread_meur": -1.38,
           "net_by_observed_wind_quartile_meur": {
             "calmest quarter": 2.62,
