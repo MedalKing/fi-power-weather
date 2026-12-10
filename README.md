@@ -51,8 +51,8 @@ Both matter at once: in every temperature band the median price falls steadily a
 - consumption from 48 hours or more before the target hour (a test checks this);
 - the calendar, including Finnish public holidays;
 - temperature, in four versions:
-  - **observed:** the actual temperature of the hour, as a stand-in for a perfect weather forecast, so it is an upper bound;
-  - **temperature forecast:** an archived ECMWF forecast, as a deployed model would get. The model is trained on observed temperature and given the forecast only when predicting. Open-Meteo's archive has forecasts made about one day and about two days before each hour; a forecast made at noon on D−1 is between one and two days old for the hours of D. The table shows the two-day-old one, the more pessimistic of the two. To keep the temperature measure the same, the forecast's error (older forecast minus the newest one, averaged over 14 towns south of 64° N) is added to the observed station mean;
+  - **observed:** the actual temperature of the hour, a perfect weather forecast. It is a reference, not a bound: a biased real forecast can score better by chance (see below);
+  - **temperature forecast:** an archived ECMWF forecast, averaged over 14 towns south of 64° N, as a deployed model would get. Open-Meteo's archive keeps, for each hour, the value forecast about two days earlier; every run behind it was out before noon on D−1. The towns are not the weather stations, and the gap between them changes with the season (−0.9 °C in January, +0.4 °C in June), so the forecast is corrected by its average miss against the stations at the same hour over the previous 30 days, ending 48 hours before the hour. Only observations known at noon on D−1 are used, and a test checks this. The model is trained on observed temperature and given the forecast only when predicting, because the archive starts in December 2024;
   - **naive:** the temperature 48 hours earlier, which anyone has at noon on D−1;
   - **none:** no temperature input.
 - optionally wind, in two versions:
@@ -76,8 +76,8 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 | 2025 | observed temperature | 348 | 447 | 3.5 % | −141 | 417 |
 | 2025 | observed temperature + wind forecast | 307 | 389 | 3.1 % | −87 | 360 |
 | 2025 | observed temperature + observed wind | 307 | 389 | 3.1 % | −89 | 351 |
-| 2025 | temperature forecast, 2 days old | 350 | 452 | 3.6 % | −139 | 425 |
-| 2025 | temperature forecast, 2 days old + wind forecast | 309 | 395 | 3.2 % | −84 | 367 |
+| 2025 | temperature forecast | 357 | 459 | 3.6 % | −145 | 432 |
+| 2025 | temperature forecast + wind forecast | 315 | 402 | 3.2 % | −90 | 372 |
 | 2026 Jan–Nov | same hour last week | 681 | 918 | 6.6 % | −9 | 710 |
 | 2026 Jan–Nov | same hour two days earlier | 571 | 755 | 5.7 % | 7 | 630 |
 | 2026 Jan–Nov | **Fingrid's forecast** | **327** | **428** | **3.2 %** | −52 | **410** |
@@ -87,15 +87,16 @@ Gradient boosting. On MAE the linear model is worse in every version except one;
 | 2026 Jan–Nov | observed temperature | 426 | 558 | 4.2 % | −221 | 523 |
 | 2026 Jan–Nov | observed temperature + wind forecast | 337 | 445 | 3.3 % | −132 | 407 |
 | 2026 Jan–Nov | observed temperature + observed wind | 331 | 436 | 3.2 % | −121 | 400 |
-| 2026 Jan–Nov | temperature forecast, 2 days old | 432 | 566 | 4.2 % | −229 | 529 |
-| 2026 Jan–Nov | temperature forecast, 2 days old + wind forecast | 342 | 453 | 3.3 % | −138 | 415 |
+| 2026 Jan–Nov | temperature forecast | 428 | 560 | 4.2 % | −224 | 525 |
+| 2026 Jan–Nov | temperature forecast + wind forecast | 339 | 449 | 3.3 % | −134 | 411 |
 
 ![Forecasts in the week of the 2026 consumption peak](docs/images/forecast-peak-week.png)
 
 **What the results show:**
-- **Fingrid's forecast is clearly better.** With a real temperature forecast and the wind forecast, this model is 18 % worse in 2025 (309 against 261 MW) and 5 % worse in 2026 (342 against 327 MW). At the daily peak hour it is close to Fingrid in 2026 (415 against 410 MW).
-- **A real temperature forecast costs almost nothing over a perfect one.** Replacing observed temperature with the two-day-old forecast adds 2 MW of MAE in 2025 and 6 MW in 2026 (with the wind forecast: 2 and 5 MW); the one-day-old forecast gives almost the same (349 and 433 MW). The forecast of a regional mean temperature is good: its error against the newest forecast is 0.55 °C on average two days ahead (0.43 °C one day ahead). That leaves out the newest forecast's own error, so this understates the real error a little, but not enough to change the conclusion: the gap to Fingrid is not about the weather forecast.
-- **Most of the gain over "same hour last week" comes from the 48-hour lags and the calendar, not from temperature.** The naive temperature adds almost nothing over no temperature (3–10 MW). The value of temperature is in a forecast of it: the temperature forecast cuts MAE by about another 40–50 MW.
+- **Fingrid's forecast is clearly better.** With the temperature forecast and the wind forecast, this model is 21 % worse in 2025 (315 against 261 MW) and 4 % worse in 2026 (339 against 327 MW). At the daily peak hour it is level with Fingrid in 2026 (411 against 410 MW).
+- **A real temperature forecast costs a little over a perfect one.** Replacing observed temperature with the corrected forecast adds 9 MW of MAE in 2025 and 1 MW in 2026 (with the wind forecast: 8 and 2 MW). After the correction the forecast misses the station mean by 0.63 °C on average, most in January and February (0.87 °C). So the weather forecast explains a small part of the gap to Fingrid in 2025 and almost none in 2026.
+- **How the forecast is matched to the stations matters as much as its age.** Uncorrected, the forecast misses the station mean by 0.80 °C and is 0.9 °C too cold in January, yet it scores *better* than observed temperature (305 and 331 MW with the wind forecast). Its cold winter bias happens to offset the model's own under-forecast; that is luck, not skill. A forecast about one day old scores the same as the two-day-old one within noise (313 and 341 MW), even though for most hours of D it comes from runs made after noon on D−1, so it is optimistic. All these rows are in `forecast_scores.csv`.
+- **Most of the gain over "same hour last week" comes from the 48-hour lags and the calendar, not from temperature.** The naive temperature adds almost nothing over no temperature (3–10 MW). The value of temperature is in a forecast of it: the temperature forecast cuts MAE by about another 40–45 MW.
 - **Wind matters as much as temperature, and Fingrid's wind forecast is nearly as good as knowing the wind.** With observed temperature, the wind forecast cuts MAE by 42 MW in 2025 and 90 MW in 2026. Observed wind would cut it to 307 and 331 MW, almost the same.
 - **The models under-forecast, and the error follows wind and low prices.** Gradient boosting with observed temperature predicts 141 MW too little in 2025 and 221 MW in 2026. Split by the wind and price of the hour (known only afterwards, so this is diagnosis, not an input):
 
@@ -156,20 +157,20 @@ python -m fi_power_weather.analysis                    # figures -> docs/images/
 
 The consumption, wind and temperature series are committed under `data/derived/`, so the analysis runs without API keys. It does need the prices, which are not committed, so CI runs the tests and lint but not the analysis. `results.json` records the Python and package versions it was made with. To refresh them:
 - **Fingrid:** run `python -m fi_power_weather.fetch_fingrid` with a free key from [data.fingrid.fi](https://data.fingrid.fi) in `FINGRID_API_KEY`.
-- **Temperature forecasts:** run `python -m fi_power_weather.fetch_weather_forecast` (no key needed).
+- **Temperature forecasts:** run `python -m fi_power_weather.fetch_weather_forecast` (no key needed; Open-Meteo's free API is for non-commercial use).
 - **Temperature:** run `python -m fi_power_weather.export_temperature <warehouse-id>` with `DATABRICKS_HOST` and `DATABRICKS_TOKEN` for the lakehouse workspace.
 
 ## Data and licences
 
 - **Fingrid**, datasets 124 (electricity consumption in Finland), 75 (wind power generation), 165 (electricity consumption forecast, updated once a day) and 246 (wind power generation forecast, updated once a day): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Hourly means of them are in `data/derived/`.
 - **Finnish Meteorological Institute** station observations: [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence). They are processed in [fmi-weather-lakehouse](https://github.com/MedalKing/fmi-weather-lakehouse), and hourly means by region are in `data/derived/`.
-- **Open-Meteo** archived forecasts ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), ECMWF IFS 0.25°): [CC BY 4.0](https://open-meteo.com/en/licence), weather data by [Open-Meteo.com](https://open-meteo.com), from ECMWF open data (CC BY 4.0). Hourly means over 14 towns are in `data/derived/`.
+- **Open-Meteo** archived forecasts ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), ECMWF IFS 0.25°): [CC BY 4.0](https://open-meteo.com/en/licence), weather data by [Open-Meteo.com](https://open-meteo.com), from ECMWF open data (CC BY 4.0). Open-Meteo's free API is for non-commercial use, which this project is. Hourly means over 14 towns are in `data/derived/`.
 - **Day-ahead prices** for the Finnish bidding zone (EUR/MWh, VAT 0): Nord Pool owns this data. It is fetched from the [sahkotin.fi](https://sahkotin.fi) API, which republishes it. The hourly prices are not stored in this repository; only statistics derived from them (yearly means, medians, shares of negative hours and the error splits) are in `results/` and the figures. The [ENTSO-E Transparency Platform](https://transparency.entsoe.eu) is an alternative source with a free API key, published terms and 15-minute prices.
 
 **What each licence covers:**
 - **Code** (`src/`, `tests/`): [MIT](LICENSE).
 - **Data** in `data/derived/`: CC BY 4.0 from Fingrid, FMI and Open-Meteo, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
-- **Figures and results from Fingrid and FMI data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
+- **Figures and results from Fingrid, FMI and Open-Meteo data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
 - **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, the price statistics and the error split by price in `results/results.json`): not under CC BY 4.0. Nord Pool's and sahkotin.fi's terms apply, and haven't been checked yet.
 - Each figure carries a source line.
 
