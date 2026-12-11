@@ -11,16 +11,23 @@ Per hour (MWh = MW over one hour):
     realised revenue    = day-ahead revenue + imbalance
 
 The "financial forecast" is the plan's value once the auction has cleared: plan x
-day-ahead price. The gap between realised revenue and that value is
+day-ahead price. It is marked at the cleared price, so day-ahead price risk is not part
+of the gap. The gap between realised revenue and that value is
 (actual - plan) x imbalance price, split exactly into
     volume effect = (actual - plan) x day-ahead price
     price effect  = (actual - plan) x (imbalance price - day-ahead price)
+The price effect is the imbalance-spread effect: what settling the miss at the imbalance
+price instead of the day-ahead price did. Per MWh produced it is minus the imbalance cost.
+
+The plan is an illustrative benchmark, not a nomination a producer could have sent:
+Fingrid's forecast uses the first hour's day-ahead price, and in summer it may only be
+published at gate closure.
 
 Prices are per quarter-hour since the imbalance settlement (2023) and the day-ahead
-market (October 2025) moved to 15 minutes; volumes are hourly means. Each hour's
-volume is applied to the mean of its quarter-hour prices, which is exact if output is
-flat within the hour. Revenue is in EUR. No curtailment at negative prices, no
-intraday trading, no fees.
+market (October 2025) moved to 15 minutes; Fingrid's 15-minute wind series are
+averaged to hours. Each hour's volume is applied to the mean of its quarter-hour prices,
+which is exact if both the plan and the actual output are flat within the hour. Revenue
+is in EUR. No curtailment decisions, no intraday trading, no fees.
 """
 import numpy as np
 import pandas as pd
@@ -66,18 +73,17 @@ def summary(s):
         "plan_value_eur": plan_value,
         "realised_eur": realised,
         "realised_eur_mwh": realised / actual,
-        "gap_eur": realised - plan_value,
+        "gap_eur": realised - plan_value,  # = the imbalance settlement
         "gap_pct_of_plan_value": 100 * (realised - plan_value) / plan_value,
         "volume_effect_eur": float(s.volume_effect_eur.sum()),
         "price_effect_eur": float(s.price_effect_eur.sum()),
-        "imbalance_eur": float(s.imbalance_eur.sum()),
         "imbalance_cost_eur_mwh": (float(s.actual_at_da_eur.sum()) - realised) / actual,
         "negative_price_hours": int((s.da_eur_mwh < 0).sum()),
     }
 
 
 ADDITIVE = ("hours", "actual_mwh", "plan_mwh", "plan_value_eur", "realised_eur", "gap_eur",
-            "volume_effect_eur", "price_effect_eur", "imbalance_eur", "negative_price_hours")
+            "volume_effect_eur", "price_effect_eur", "negative_price_hours")
 
 
 def portfolio(df, imb, share=SHARE):
@@ -98,12 +104,15 @@ def _round(d, nd=2):
 
 def report(df, imb, periods, share=SHARE):
     """Per period ({name: (first day, last day)}, Finnish calendar): the annual summary, a row
-    per Finnish calendar month, and the hours dropped for missing inputs."""
+    per Finnish calendar month, and the hours dropped for missing inputs. A period must lie
+    within one calendar year, as the months are keyed by number."""
     p = portfolio(df, imb, share)
     local = p.index.tz_convert(TZ)
     day = local.normalize().tz_localize(None)
     out = {"share_of_national_wind": share}
     for name, (first, last) in periods.items():
+        if pd.Timestamp(first).year != pd.Timestamp(last).year:
+            raise ValueError(f"{name}: a period must lie within one calendar year")
         inp = p[(day >= first) & (day <= last)]
         ok = inp.notna().all(axis=1)
         s = settle(inp.plan[ok], inp.actual[ok], inp.da[ok], inp.imb[ok])
@@ -118,22 +127,35 @@ def report(df, imb, periods, share=SHARE):
 
 
 def diagnostics(s):
-    """Why the realised result differs from the plan: how far the plan sits above output, in
-    negative-price hours (where output may have been curtailed) and the rest, and how much of
-    the price effect comes from the deviation lining up with the imbalance-minus-day-ahead gap
-    rather than from the average deviation times the average gap."""
+    """Why the realised result differs from the plan.
+
+    - how far actual output fell below the plan, as a share of the plan: overall, in
+      negative-price hours (where output may have been curtailed) and in the rest;
+    - the imbalance settlement (the gap) and realised revenue in negative-price hours, and the
+      Finnish calendar day whose negative-price hours moved that gap most;
+    - the price effect in hours the portfolio was short (actual below plan) and long;
+    - the price effect split into the mean deviation times the mean imbalance-minus-day-ahead
+      gap, and the rest, which comes from the deviation lining up with that gap (timing)."""
     dev, gap = s.actual_mwh - s.plan_mwh, s.imb_eur_mwh - s.da_eur_mwh
     neg = s.da_eur_mwh < 0
 
-    def over(m):
+    def below(m):
         return 100 * float((s.plan_mwh - s.actual_mwh)[m].sum() / s.plan_mwh[m].sum()) if m.any() else float("nan")
 
+    neg_gap = s.imbalance_eur[neg]
+    by_day = neg_gap.groupby(neg_gap.index.tz_convert(TZ).date).sum()
+    top_day = by_day.abs().idxmax() if len(by_day) else None
     from_means = len(s) * float(dev.mean()) * float(gap.mean())
     return {
-        "plan_above_actual_pct": over(pd.Series(True, index=s.index)),
-        "plan_above_actual_pct_negative_price_hours": over(neg),
-        "plan_above_actual_pct_other_hours": over(~neg),
-        "gap_eur_negative_price_hours": float((dev * s.imb_eur_mwh)[neg].sum()),
+        "actual_below_plan_pct": below(pd.Series(True, index=s.index)),
+        "actual_below_plan_pct_negative_price_hours": below(neg),
+        "actual_below_plan_pct_other_hours": below(~neg),
+        "gap_eur_negative_price_hours": float(neg_gap.sum()),
+        "negative_price_hours_largest_day": str(top_day),
+        "gap_eur_negative_price_hours_largest_day": float(by_day[top_day]) if top_day else 0.0,
+        "realised_eur_negative_price_hours": float(s.realised_eur[neg].sum()),
+        "price_effect_eur_short_hours": float(s.price_effect_eur[dev < 0].sum()),
+        "price_effect_eur_long_hours": float(s.price_effect_eur[dev > 0].sum()),
         "corr_deviation_imbalance_minus_dayahead": float(dev.corr(gap)),
         "price_effect_from_mean_deviation_x_mean_gap_eur": from_means,
         "price_effect_from_timing_eur": float(s.price_effect_eur.sum()) - from_means,
@@ -141,11 +163,12 @@ def diagnostics(s):
 
 
 def check_monthly_adds_up(period, tol=0.05):
-    """Raise unless the additive monthly figures add up to the period's totals (rounding aside)."""
+    """Raise unless the additive monthly figures add up to the period's totals, allowing only for
+    rounding to cents (tol per rounded figure, whatever the size of the totals)."""
     for k in ADDITIVE:
         total = period["total"][k]
         months = sum(m[k] for m in period["monthly"].values())
-        if not np.isclose(months, total, atol=tol * max(1, len(period["monthly"]))):
+        if not np.isclose(months, total, rtol=0, atol=tol * (1 + len(period["monthly"]))):
             raise ValueError(f"{k}: months add up to {months}, total is {total}")
 
 

@@ -93,10 +93,10 @@ A party that buys its forecast in the day-ahead market settles the rest at the i
 
 ### 7. From plan to P&L: a hypothetical wind portfolio
 
-The calculation chain from an operational plan to money, for a hypothetical portfolio of **2 % of Finland's wind output** (about 50 MW on average). It sells 2 % of Fingrid's day-ahead wind forecast in the day-ahead auction, and the difference from its measured output is settled at eSett's imbalance price:
+The calculation chain from an operational plan to money, for a hypothetical portfolio of **2 % of Finland's wind output** (about 50 MW on average). It sells 2 % of Fingrid's day-ahead wind forecast in the day-ahead auction (an illustrative benchmark: Fingrid's forecast uses the first hour's day-ahead price, so a producer couldn't have sent exactly this), and the difference from its measured output is settled at eSett's imbalance price:
 - realised revenue = plan × day-ahead price + (actual − plan) × imbalance price;
 - the plan's value once the auction has cleared, plan × day-ahead price, is the financial forecast;
-- the gap between them splits exactly into a volume effect, (actual − plan) × day-ahead price, and a price effect, (actual − plan) × (imbalance price − day-ahead price).
+- the gap between them splits exactly into a volume effect, (actual − plan) × day-ahead price, and a price effect, (actual − plan) × (imbalance price − day-ahead price): the imbalance spread, as the plan is valued at the cleared day-ahead price.
 
 The code is small, pure functions with hand-calculated tests. [`docs/plan-to-pnl.md`](docs/plan-to-pnl.md) has the monthly tables, the data handling and the limits, and a test checks this table against `results/results.json`.
 
@@ -108,6 +108,7 @@ The code is small, pure functions with hand-calculated tests. [`docs/plan-to-pnl
 | Capture rate | 55.1 % | 65.5 % |
 | Profile cost (€ per MWh produced) | 18.16 | 20.62 |
 | Imbalance cost (€ per MWh produced) | 5.15 | 3.94 |
+| Realised revenue (€ per MWh produced) | 17.15 | 35.13 |
 | Plan value, the financial forecast (M€) | 10.23 | 17.02 |
 | Realised revenue (M€) | 7.39 | 14.33 |
 | Gap (M€) | −2.83 | −2.69 |
@@ -115,14 +116,14 @@ The code is small, pure functions with hand-calculated tests. [`docs/plan-to-pnl
 | of which price effect (M€) | −2.22 | −1.61 |
 
 - **Wind loses value twice.** Producing most when prices are low costs €18–21/MWh against baseload (the profile cost). Selling the forecast and settling the misses at imbalance prices costs another €3.9–5.2/MWh.
-- **The financial forecast overstated revenue by 28 % in 2025 and 16 % in 2026.** Fingrid's forecast runs 5–9 % above measured output, but most of the gap is the price effect, and it comes from timing: when wind falls short of its forecast, the imbalance price tends to be above the day-ahead price, so the shortfall is bought back dear. National wind misses are a large part of the system's imbalance, unlike the consumption forecast's in section 6.
-- **Limits:** a hypothetical portfolio, not a real company's. National forecast errors are smoother than a single farm's, and its plan is Fingrid's forecast, not its own. No intraday trading or curtailment decisions are modelled; the measured output includes whatever curtailment producers did. One imbalance price for short and long, no fees, and spot prices only: no forward or price-curve valuation.
+- **Realised revenue fell 28 % short of the financial forecast in 2025 and 16 % in 2026.** Measured output ran 5–9 % below Fingrid's forecast, which is the volume effect (22 % and 40 % of the gap). The rest is the price effect, and it comes from timing: when wind falls short of its forecast, the imbalance price tends to be above the day-ahead price, so the shortfall is bought back dear, and when it beats the forecast the surplus tends to sell cheap. National wind misses are a large part of the system's imbalance, unlike the consumption forecast's in section 6.
+- **Limits:** a hypothetical portfolio, not a real company's. National forecast errors are smoother than a single farm's, and its plan is Fingrid's forecast, not its own. 2026 has 11 months; over January–November 2025 the capture rate was 54.0 % and the imbalance cost €5.45/MWh. Volumes are hourly means of 15-minute data. No intraday trading or curtailment decisions are modelled; the measured output includes whatever curtailment producers did. One imbalance price for short and long, no fees, and spot prices only: no forward or price-curve valuation.
 
 ### What this means for a trader
 
 - **The risk is in cold, calm hours, and in their tail.** In 2024 to November 2026, below −10 °C with little wind, the median price was €148/MWh, one hour in ten was above €315/MWh and the highest was €1,896/MWh; with the most wind, the median was €81/MWh and the 90th percentile €132/MWh. A short position on a cold, calm day is the expensive one.
 - **Don't value wind at the baseload price.** In 2025 wind earned 55 % of it, so valuing a PPA or portfolio at the average price would overstate wind revenue by about 80 % (€40 against €22/MWh). The capture rate moves a lot from year to year (55 % → 65.5 %).
-- **Value wind after imbalance too, not only after its profile.** In the hypothetical portfolio of section 7, a plan's value at the day-ahead price overstated realised revenue by 16–28 %, because forecast misses settle at imbalance prices that move against the portfolio.
+- **Value wind after imbalance too, not only after its profile.** In the hypothetical portfolio of section 7, settling forecast misses at imbalance prices cost another €3.9–5.2/MWh produced on top of the profile cost, 10–23 % of the capture price, because the imbalance price tends to move against the miss. With the over-forecast volume as well, realised revenue fell 16–28 % short of the plan's value at the day-ahead price.
 - **Wind is a candidate input for a price model, not a price forecast by itself.** The association is strongest at high residual load, Fingrid's wind forecast misses by 423–438 MW on average, and in summer it may only be published at gate closure. A price model built on it would need its own out-of-sample test, which this project doesn't do.
 - **A better consumption forecast lowers the money at stake, not the expected imbalance bill.** What the error costs depends on which way the whole system is out of balance (section 6). Lowering the bill itself would take a view on that direction, which this project doesn't forecast.
 - **15-minute prices do differ within the hour.** Since October 2025 the most and least expensive quarters of an hour differ by €7.4/MWh at the median and €41.7/MWh at the 90th percentile, and by more than €10/MWh in 43 % of hours. That is what batteries and flexible load can earn by shifting within the hour.

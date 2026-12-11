@@ -434,7 +434,8 @@ def main():
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
         "forecast_bias": bias_profile(df, preds),
         "imbalance_cost": imbalance_cost(df, preds, imb, level_model(df, preds)) if imb is not None else None,
-        "plan_to_pnl": pnl.report(df, imb, forecast.TESTS) if imb is not None else None,
+        "plan_to_pnl": (pnl.report(df, imb, {**forecast.TESTS, "2025 Jan-Nov": ("2025-01-01", "2025-11-30")})
+                        if imb is not None and "wind_forecast_mw" in df else None),
     }
     for period in (results["plan_to_pnl"] or {}).values():
         if isinstance(period, dict):

@@ -39,7 +39,24 @@ def test_summary_by_hand():
     assert (m["plan_value_eur"], m["realised_eur"], m["gap_eur"]) == (300, 320, 20)
     assert (m["volume_effect_eur"], m["price_effect_eur"]) == (180, -160)
     assert m["imbalance_cost_eur_mwh"] == pytest.approx((480 - 320) / 18)
+    assert m["imbalance_cost_eur_mwh"] == pytest.approx(-m["price_effect_eur"] / m["actual_mwh"])
+    assert m["realised_eur_mwh"] == pytest.approx(320 / 18)
+    assert m["gap_pct_of_plan_value"] == pytest.approx(100 * 20 / 300)
     assert m["negative_price_hours"] == 1
+
+
+def test_diagnostics_by_hand():
+    d = pnl.diagnostics(_two_hours())
+    assert d["actual_below_plan_pct"] == pytest.approx(100 * 2 / 20)  # (20 - 18) / plan, not / actual
+    assert d["actual_below_plan_pct_negative_price_hours"] == pytest.approx(40)  # hour 2: (10 - 6) / 10
+    assert d["actual_below_plan_pct_other_hours"] == pytest.approx(-20)  # hour 1: above plan
+    assert d["gap_eur_negative_price_hours"] == -120 and d["realised_eur_negative_price_hours"] == -320
+    assert d["negative_price_hours_largest_day"] == "2025-03-03"
+    assert d["gap_eur_negative_price_hours_largest_day"] == -120
+    assert (d["price_effect_eur_short_hours"], d["price_effect_eur_long_hours"]) == (-200, 40)
+    # mean deviation -1 MWh x mean gap (20 + 50) / 2 = 35, over two hours: -70; the rest is timing
+    assert d["price_effect_from_mean_deviation_x_mean_gap_eur"] == pytest.approx(-70)
+    assert d["price_effect_from_timing_eur"] == pytest.approx(-160 + 70)
 
 
 def _frame(hours, quarters_missing=0):
@@ -63,21 +80,28 @@ def test_report_months_add_up_and_drops_incomplete_hours():
         pnl.check_monthly_adds_up(r)
 
 
+def test_monthly_check_catches_one_euro_at_scale():
+    # totals of €10M: a relative tolerance would let errors of €100 or more through
+    month = {k: 0.0 for k in pnl.ADDITIVE}
+    period = {"monthly": {m: dict(month, realised_eur=1e6) for m in range(1, 11)},
+              "total": dict(month, realised_eur=1e7)}
+    pnl.check_monthly_adds_up(period)
+    period["monthly"][1]["realised_eur"] += 1
+    with pytest.raises(ValueError, match="realised_eur"):
+        pnl.check_monthly_adds_up(period)
+
+
+def test_report_rejects_period_across_years():
+    df, imb = _frame(48)
+    with pytest.raises(ValueError, match="calendar year"):
+        pnl.report(df, imb, {"p": ("2025-01-31", "2026-02-01")})
+
+
 def test_portfolio_scales_and_averages_quarters():
     df, imb = _frame(2)
     p = pnl.portfolio(df, imb, share=0.5)
     assert p.plan.tolist() == pytest.approx((0.5 * df.wind_forecast_mw).tolist())
     assert p.imb.iloc[0] == pytest.approx(imb.imbalance_eur_mwh.iloc[:4].mean())
-
-
-def test_results_months_add_up_to_totals():
-    path = ROOT / "results" / "results.json"
-    res = json.loads(path.read_text(encoding="utf-8")).get("plan_to_pnl") if path.exists() else None
-    if not res:
-        pytest.skip("no plan-to-P&L results")
-    for period in res.values():
-        if isinstance(period, dict):
-            pnl.check_monthly_adds_up(period)
 
 
 def _results():
@@ -86,6 +110,12 @@ def _results():
     if not res:
         pytest.skip("no plan-to-P&L results")
     return res
+
+
+def test_results_months_add_up_to_totals():
+    for period in _results().values():
+        if isinstance(period, dict):
+            pnl.check_monthly_adds_up(period)
 
 
 def test_docs_monthly_tables_match_results():
@@ -101,6 +131,7 @@ README_ROWS = {  # README row label: (key in total, scale, decimals, suffix)
     "Capture rate": ("capture_rate_pct", 1, 1, " %"),
     "Profile cost (€ per MWh produced)": ("profile_cost_eur_mwh", 1, 2, ""),
     "Imbalance cost (€ per MWh produced)": ("imbalance_cost_eur_mwh", 1, 2, ""),
+    "Realised revenue (€ per MWh produced)": ("realised_eur_mwh", 1, 2, ""),
     "Plan value, the financial forecast (M€)": ("plan_value_eur", 1e-6, 2, ""),
     "Realised revenue (M€)": ("realised_eur", 1e-6, 2, ""),
     "Gap (M€)": ("gap_eur", 1e-6, 2, ""),
