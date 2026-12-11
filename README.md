@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/MedalKing/fi-power-weather/actions/workflows/ci.yml/badge.svg)](https://github.com/MedalKing/fi-power-weather/actions/workflows/ci.yml)
 
-How weather drives Finland's electricity consumption and day-ahead prices, 2016 to November 2026, with a day-ahead forecast of hourly consumption and what its errors would have cost.
+How weather drives Finland's electricity consumption and day-ahead prices, 2016 to November 2026, with a day-ahead forecast of hourly consumption, what its errors would have cost, and the step from a wind portfolio's day-ahead plan to its realised revenue.
 
 **In short:**
 - **Weather sets both demand and price.** Each degree colder adds about 180 MW of consumption. In 2024 to November 2026, cold, calm hours had a median day-ahead price of €148/MWh, and one in ten was above €315/MWh. Each GW of wind went with a price about €21/MWh lower.
@@ -91,10 +91,38 @@ A party that buys its forecast in the day-ahead market settles the rest at the i
 - **Here, more accuracy meant less money at stake, not a lower bill.** From the naive forecast to this project's to Fingrid's, the gross falls from €277M to €179M to €150M in 2025, and from €212M to €132M to €120M in 2026. It isn't guaranteed: in 2025 the earlier model has slightly less at stake despite a higher MAE.
 - **Limits:** a party this large would move the imbalance price, a real portfolio's errors aren't the national ones, and intraday trading is left out. [`docs/forecast.md`](docs/forecast.md#imbalance-cost-the-breakdowns) has the breakdowns, the extreme hours and a check with capped prices.
 
+### 7. From plan to P&L: a hypothetical wind portfolio
+
+The calculation chain from an operational plan to money, for a hypothetical portfolio of **2 % of Finland's wind output** (about 50 MW on average). It sells 2 % of Fingrid's day-ahead wind forecast in the day-ahead auction, and the difference from its measured output is settled at eSett's imbalance price:
+- realised revenue = plan × day-ahead price + (actual − plan) × imbalance price;
+- the plan's value once the auction has cleared, plan × day-ahead price, is the financial forecast;
+- the gap between them splits exactly into a volume effect, (actual − plan) × day-ahead price, and a price effect, (actual − plan) × (imbalance price − day-ahead price).
+
+The code is small, pure functions with hand-calculated tests. [`docs/plan-to-pnl.md`](docs/plan-to-pnl.md) has the monthly tables, the data handling and the limits, and a test checks this table against `results/results.json`.
+
+| Hypothetical portfolio | 2025 | 2026 Jan–Nov |
+| --- | ---: | ---: |
+| Output (GWh) | 431 | 408 |
+| Baseload price (€/MWh) | 40.47 | 59.69 |
+| Capture price (€/MWh) | 22.30 | 39.08 |
+| Capture rate | 55.1 % | 65.5 % |
+| Profile cost (€ per MWh produced) | 18.16 | 20.62 |
+| Imbalance cost (€ per MWh produced) | 5.15 | 3.94 |
+| Plan value, the financial forecast (M€) | 10.23 | 17.02 |
+| Realised revenue (M€) | 7.39 | 14.33 |
+| Gap (M€) | −2.83 | −2.69 |
+| of which volume effect (M€) | −0.61 | −1.08 |
+| of which price effect (M€) | −2.22 | −1.61 |
+
+- **Wind loses value twice.** Producing most when prices are low costs €18–21/MWh against baseload (the profile cost). Selling the forecast and settling the misses at imbalance prices costs another €3.9–5.2/MWh.
+- **The financial forecast overstated revenue by 28 % in 2025 and 16 % in 2026.** Fingrid's forecast runs 5–9 % above measured output, but most of the gap is the price effect, and it comes from timing: when wind falls short of its forecast, the imbalance price tends to be above the day-ahead price, so the shortfall is bought back dear. National wind misses are a large part of the system's imbalance, unlike the consumption forecast's in section 6.
+- **Limits:** a hypothetical portfolio, not a real company's. National forecast errors are smoother than a single farm's, and its plan is Fingrid's forecast, not its own. No intraday trading or curtailment decisions are modelled; the measured output includes whatever curtailment producers did. One imbalance price for short and long, no fees, and spot prices only: no forward or price-curve valuation.
+
 ### What this means for a trader
 
 - **The risk is in cold, calm hours, and in their tail.** In 2024 to November 2026, below −10 °C with little wind, the median price was €148/MWh, one hour in ten was above €315/MWh and the highest was €1,896/MWh; with the most wind, the median was €81/MWh and the 90th percentile €132/MWh. A short position on a cold, calm day is the expensive one.
 - **Don't value wind at the baseload price.** In 2025 wind earned 55 % of it, so valuing a PPA or portfolio at the average price would overstate wind revenue by about 80 % (€40 against €22/MWh). The capture rate moves a lot from year to year (55 % → 65.5 %).
+- **Value wind after imbalance too, not only after its profile.** In the hypothetical portfolio of section 7, a plan's value at the day-ahead price overstated realised revenue by 16–28 %, because forecast misses settle at imbalance prices that move against the portfolio.
 - **Wind is a candidate input for a price model, not a price forecast by itself.** The association is strongest at high residual load, Fingrid's wind forecast misses by 423–438 MW on average, and in summer it may only be published at gate closure. A price model built on it would need its own out-of-sample test, which this project doesn't do.
 - **A better consumption forecast lowers the money at stake, not the expected imbalance bill.** What the error costs depends on which way the whole system is out of balance (section 6). Lowering the bill itself would take a view on that direction, which this project doesn't forecast.
 - **15-minute prices do differ within the hour.** Since October 2025 the most and least expensive quarters of an hour differ by €7.4/MWh at the median and €41.7/MWh at the 90th percentile, and by more than €10/MWh in 43 % of hours. That is what batteries and flexible load can earn by shifting within the hour.
@@ -131,13 +159,13 @@ The consumption, wind and temperature series are committed under `data/derived/`
 - **Finnish Meteorological Institute** station observations: [CC BY 4.0](https://en.ilmatieteenlaitos.fi/open-data-licence). They are processed in [fmi-weather-lakehouse](https://github.com/MedalKing/fmi-weather-lakehouse), and hourly means by region are in `data/derived/`.
 - **Open-Meteo** archived forecasts ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), ECMWF IFS 0.25°): [CC BY 4.0](https://open-meteo.com/en/licence), weather data by [Open-Meteo.com](https://open-meteo.com), from ECMWF open data (CC BY 4.0). Open-Meteo's free API is for non-commercial use, which this project is. Hourly means over 14 towns are in `data/derived/`.
 - **Day-ahead prices** for the Finnish bidding zone (EUR/MWh, VAT 0): Nord Pool owns this data. They are fetched from the [sahkotin.fi](https://sahkotin.fi) API, which republishes them and allows its free API for non-commercial use; this project is non-commercial and makes about a dozen requests per run. The prices themselves are never stored in this repository. Only aggregated statistics derived from them are in `results/` and the figures: yearly means, medians over bins of at least 50 hours, shares of negative hours and the error splits. They can't be turned back into hourly prices.
-- **Imbalance prices** for Finland (EUR/MWh, 15 minutes, from 2025) and their difference from the day-ahead price: [eSett Open Data](https://opendata.esett.com), EXP14 single balance prices. eSett's terms say the data is public for everyone and needs no authorization, and name no licence. The downloaded file isn't stored here: its two columns together would give back Nord Pool's day-ahead prices. Only the sums and means in `results.json`, section 6 and `docs/forecast.md` are, plus the one extreme hour quoted there.
+- **Imbalance prices** for Finland (EUR/MWh, 15 minutes, from 2025) and their difference from the day-ahead price: [eSett Open Data](https://opendata.esett.com), EXP14 single balance prices. eSett's terms say the data is public for everyone and needs no authorization, and name no licence. The downloaded file isn't stored here: its two columns together would give back Nord Pool's day-ahead prices. Only the sums and means in `results.json`, sections 6 and 7, `docs/forecast.md` and `docs/plan-to-pnl.md` are, plus the one extreme hour quoted there.
 
 **What each licence covers:**
 - **Code** (`src/`, `tests/`): [MIT](LICENSE).
 - **Data** in `data/derived/`: CC BY 4.0 from Fingrid, FMI and Open-Meteo, aggregated to hourly means. [`data/derived/README.md`](data/derived/README.md) lists the files and the attribution.
 - **Figures and results from Fingrid, FMI and Open-Meteo data only** (`heating-curve.png`, `forecast-peak-week.png`, and the forecast and coverage numbers in `results/`): CC BY 4.0 with the same attribution.
-- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, `wind-value-residual-load.png`, the market statistics, the price statistics, the error split by price and the imbalance costs in `results/results.json`): not under CC BY 4.0; the underlying prices belong to Nord Pool, which each figure names as the source. The imbalance costs also use eSett's imbalance prices.
+- **Figures and statistics derived from Nord Pool prices** (`price-temperature-wind.png`, `yearly-wind-negative-prices.png`, `wind-value-residual-load.png`, the market statistics, the price statistics, the error split by price, the imbalance costs and the plan-to-P&L figures in `results/results.json`): not under CC BY 4.0; the underlying prices belong to Nord Pool, which each figure names as the source. The imbalance costs and the plan-to-P&L figures also use eSett's imbalance prices.
 - Each figure carries a source line.
 
 ## How this was built
