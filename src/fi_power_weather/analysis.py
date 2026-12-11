@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from fi_power_weather import data, forecast
+from fi_power_weather import data, forecast, pnl
 
 IMG, RES = Path("docs/images"), Path("results")
 INK, MUTED, GRID = "#1f2328", "#6e7781", "#d8dee4"
@@ -434,7 +434,12 @@ def main():
         "forecast_week": forecast_week(df, preds, IMG / "forecast-peak-week.png"),
         "forecast_bias": bias_profile(df, preds),
         "imbalance_cost": imbalance_cost(df, preds, imb, level_model(df, preds)) if imb is not None else None,
+        "plan_to_pnl": (pnl.report(df, imb, {**forecast.TESTS, "2025 Jan-Nov": ("2025-01-01", "2025-11-30")})
+                        if imb is not None and "wind_forecast_mw" in df else None),
     }
+    for period in (results["plan_to_pnl"] or {}).values():
+        if isinstance(period, dict):
+            pnl.check_monthly_adds_up(period)
     (RES / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     scores.round(2).to_csv(RES / "forecast_scores.csv", index=False)
     print(scores.round(2).to_string())
